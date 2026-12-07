@@ -427,10 +427,9 @@ func _process(delta: float) -> void:
 	if get_tree().paused:
 		return
 	if not game_over:
-		var lookahead: float = 150.0 + clampf(vehicle.chassis.linear_velocity.x * 0.15, -100.0, 110.0)
-		var target: Vector2 = vehicle.chassis.global_position + Vector2(lookahead, -65)
+		var target: Vector2 = vehicle.chassis.global_position + Vector2(180, -50)
 		camera.global_position = camera.global_position.lerp(
-			target, 1.0 - exp(-6.0 * delta))
+			target, 1.0 - exp(-5.0 * delta))
 		# Stage 7: camera shake decays after a crash / hard landing.
 		if _shake > 0.0:
 			_shake = maxf(0.0, _shake - delta * 1.6)
@@ -442,10 +441,10 @@ func _process(delta: float) -> void:
 		speed_kmh = absf(vehicle.chassis.linear_velocity.x) \
 			* TerrainGenerator.METERS_PER_PX * 3.6
 		_update_fuel(delta)
-		collectibles.check_pickups(vehicle)
+		collectibles.check_pickups(vehicle.chassis.global_position)
 		# FIXES4 — RPM for the HUD dial: idle ~0.22, rising with speed,
 		# a blip while the throttle (gas or reverse) is held at low speed.
-		var speed_frac: float = clampf(speed_kmh / 110.0, 0.0, 1.0)
+		var speed_frac: float = clampf(speed_kmh / 90.0, 0.0, 1.0)
 		var want_gas: bool = vehicle.gas or vehicle.auto_gas or vehicle.reverse \
 			or Input.is_key_pressed(KEY_RIGHT) or Input.is_key_pressed(KEY_UP)
 		var rpm_frac: float = clampf(0.22 + 0.78 * speed_frac \

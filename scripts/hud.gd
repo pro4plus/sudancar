@@ -40,7 +40,7 @@ class MetalPedal:
 		accent = p_accent
 		font = p_font
 		_plate = StyleBoxFlat.new()
-		_plate.bg_color = Color(0.22, 0.27, 0.31)
+		_plate.bg_color = Color(0.58, 0.60, 0.64)
 		_plate.corner_radius_top_left = 14
 		_plate.corner_radius_top_right = 14
 		_plate.corner_radius_bottom_left = 14
@@ -48,7 +48,7 @@ class MetalPedal:
 		_plate.border_color = Color(0.10, 0.11, 0.12)
 		_plate.set_border_width_all(3)
 		_plate_pressed = _plate.duplicate() as StyleBoxFlat
-		_plate_pressed.bg_color = accent.darkened(0.35)
+		_plate_pressed.bg_color = Color(0.42, 0.44, 0.48)
 		text = ""
 		focus_mode = Control.FOCUS_NONE
 		add_theme_stylebox_override("normal", StyleBoxEmpty.new())
@@ -74,8 +74,8 @@ class MetalPedal:
 		draw_style_box(_plate_pressed if _held else _plate,
 			Rect2(Vector2(0, oy), Vector2(w, h)))
 		# Steel sheen: lighter band near the top, darker near the bottom.
-		draw_rect(Rect2(10, 8 + oy, w - 20, 18), Color(0.45, 0.50, 0.54))
-		draw_rect(Rect2(10, h - 26 + oy, w - 20, 16), Color(0.15, 0.19, 0.22))
+		draw_rect(Rect2(10, 8 + oy, w - 20, 18), Color(0.78, 0.80, 0.83))
+		draw_rect(Rect2(10, h - 26 + oy, w - 20, 16), Color(0.40, 0.42, 0.46))
 		# Accent strip (brake red / gas green / reverse amber) under the
 		# top sheen — the quick way to tell the pedals apart at a glance.
 		draw_rect(Rect2(10, 28 + oy, w - 20, 5), accent)
@@ -112,7 +112,7 @@ class DialGauge:
 	extends Control
 	var caption := ""
 	var readout := "0"
-	var max_label := "110"
+	var max_label := "90"
 	var value := 0.0 # 0..1
 	var needle_color := Color.WHITE
 	var font: Font
@@ -224,6 +224,7 @@ var _distance_label: Label
 var _remain_label: Label
 var _coin_label: Label
 var _coin_pop_timer := 0.0
+var _hud_draw_elapsed := 0.0
 var _stunt_label: Label
 var _stunt_toast_timer := 0.0
 var _fuel_icon: Sprite2D
@@ -415,7 +416,7 @@ func _build() -> void:
 
 	# --- Bottom-centre: speed + RPM dials (HCR-style, between the pedals). ---
 	_speed_dial = DialGauge.new()
-	_speed_dial.setup("السرعة", "110", Color.WHITE, _font, _font_bold)
+	_speed_dial.setup("السرعة", "90", Color.WHITE, _font, _font_bold)
 	_speed_dial.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
 	_speed_dial.position = Vector2(-150, -156)
 	_speed_dial.size = Vector2(140, 140)
@@ -587,8 +588,6 @@ func _process(delta: float) -> void:
 
 # FIXES4 — new signature: rpm_frac (0..1, engine revs for the RPM dial)
 # and finish_m (the finish-line distance for the progress bar).
-var _hud_draw_elapsed := 0.0
-
 func update_hud(distance_m: float, speed_kmh: float, coins: int, fuel_frac: float, rpm_frac: float, finish_m: float) -> void:
 	_distance_label.text = "المسافة: %d م" % int(distance_m)
 	var new_text := "%d" % coins
@@ -598,21 +597,21 @@ func update_hud(distance_m: float, speed_kmh: float, coins: int, fuel_frac: floa
 	var f: float = clampf(fuel_frac, 0.0, 1.0)
 	_fuel_fg.size.x = 250.0 * f
 	_fuel_fg.color = Color(0.90, 0.20, 0.15) if f < 0.25 else Color(0.95, 0.55, 0.10)
-	# Dials: speed 0..90 km/h, RPM 0..8 (x1000, display only).
-	_speed_dial.value = clampf(speed_kmh / 110.0, 0.0, 1.0)
-	_speed_dial.readout = "%d" % int(speed_kmh)
-	_rpm_dial.value = clampf(rpm_frac, 0.0, 1.0)
-	_rpm_dial.readout = "%d" % int(round(clampf(rpm_frac, 0.0, 1.0) * 8.0))
-	# Progress to the finish line.
-	var frac: float = clampf(distance_m / maxf(finish_m, 1.0), 0.0, 1.0)
-	_progress.frac = frac
-	if _hud_draw_elapsed >= 1.0 / 30.0:
-		_hud_draw_elapsed = 0.0
-		_speed_dial.queue_redraw()
-		_rpm_dial.queue_redraw()
-		_progress.queue_redraw()
-	var remain: int = int(maxf(0.0, finish_m - distance_m))
-	_remain_label.text = "المتبقي للنهاية: %d م" % remain
+		# Dials: speed 0..90 km/h, RPM 0..8 (x1000, display only).
+		_speed_dial.value = clampf(speed_kmh / 90.0, 0.0, 1.0)
+		_speed_dial.readout = "%d" % int(speed_kmh)
+		_rpm_dial.value = clampf(rpm_frac, 0.0, 1.0)
+		_rpm_dial.readout = "%d" % int(round(clampf(rpm_frac, 0.0, 1.0) * 8.0))
+		# Progress to the finish line.
+		var frac: float = clampf(distance_m / maxf(finish_m, 1.0), 0.0, 1.0)
+		_progress.frac = frac
+		if _hud_draw_elapsed >= 1.0 / 30.0:
+			_hud_draw_elapsed = 0.0
+			_speed_dial.queue_redraw()
+			_rpm_dial.queue_redraw()
+			_progress.queue_redraw()
+		var remain: int = int(maxf(0.0, finish_m - distance_m))
+		_remain_label.text = "المتبقي للنهاية: %d م" % remain
 
 func set_flip_visible(value: bool) -> void:
 	_flip_label.visible = value

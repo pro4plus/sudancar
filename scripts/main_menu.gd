@@ -77,10 +77,10 @@ func _on_audio_settings_changed(muted_value: bool, volume_value: float) -> void:
 func _apply_opaque_style(btn: Button, bg: Color) -> void:
 	var box := StyleBoxFlat.new()
 	box.bg_color = bg
-	box.corner_radius_top_left = 14
-	box.corner_radius_top_right = 14
-	box.corner_radius_bottom_left = 14
-	box.corner_radius_bottom_right = 14
+	box.corner_radius_top_left = 8
+	box.corner_radius_top_right = 8
+	box.corner_radius_bottom_left = 8
+	box.corner_radius_bottom_right = 8
 	box.border_color = Color(1, 1, 1, 0.35)
 	box.set_border_width_all(2)
 	btn.add_theme_stylebox_override("normal", box)
@@ -180,7 +180,7 @@ func _build_ui() -> void:
 	play_btn.focus_mode = Control.FOCUS_NONE
 	play_btn.add_theme_font_override("font", load("res://assets/fonts/NotoSansArabic-Bold.ttf"))
 	play_btn.add_theme_font_size_override("font_size", 40)
-	_apply_opaque_style(play_btn, Color(0.12, 0.52, 0.29))
+	_apply_opaque_style(play_btn, Color(0.10, 0.42, 0.22))
 	play_btn.custom_minimum_size = Vector2(0, 64)
 	play_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	play_btn.pressed.connect(_on_play_pressed)
@@ -193,7 +193,7 @@ func _build_ui() -> void:
 	garage_btn.focus_mode = Control.FOCUS_NONE
 	garage_btn.add_theme_font_override("font", load("res://assets/fonts/NotoSansArabic-Bold.ttf"))
 	garage_btn.add_theme_font_size_override("font_size", 32)
-	_apply_opaque_style(garage_btn, Color(0.15, 0.24, 0.29))
+	_apply_opaque_style(garage_btn, Color(0.13, 0.16, 0.24))
 	garage_btn.custom_minimum_size = Vector2(0, 52)
 	garage_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	garage_btn.pressed.connect(_on_garage_pressed)
@@ -220,11 +220,11 @@ func _build_ui() -> void:
 		env_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		env_btn.disabled = env_id == save.selected_environment
 		var ebox := StyleBoxFlat.new()
-		ebox.bg_color = Color(0.12, 0.52, 0.29) if env_id == save.selected_environment else Color(0.15, 0.24, 0.29)
-		ebox.corner_radius_top_left = 14
-		ebox.corner_radius_top_right = 14
-		ebox.corner_radius_bottom_left = 14
-		ebox.corner_radius_bottom_right = 14
+		ebox.bg_color = Color(0.10, 0.42, 0.22) if env_id == save.selected_environment else Color(0.13, 0.16, 0.24)
+		ebox.corner_radius_top_left = 8
+		ebox.corner_radius_top_right = 8
+		ebox.corner_radius_bottom_left = 8
+		ebox.corner_radius_bottom_right = 8
 		ebox.border_color = Color(1, 1, 1, 0.35)
 		ebox.set_border_width_all(2)
 		env_btn.add_theme_stylebox_override("normal", ebox)
@@ -252,7 +252,7 @@ func _build_ui() -> void:
 	_mute_btn.focus_mode = Control.FOCUS_NONE
 	_mute_btn.add_theme_font_override("font", load("res://assets/fonts/NotoSansArabic-Bold.ttf"))
 	_mute_btn.add_theme_font_size_override("font_size", 24)
-	_apply_opaque_style(_mute_btn, Color(0.15, 0.24, 0.29))
+	_apply_opaque_style(_mute_btn, Color(0.13, 0.16, 0.24))
 	_mute_btn.custom_minimum_size = Vector2(0, 44)
 	_mute_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_mute_btn.pressed.connect(func() -> void: audio.toggle_muted())
