@@ -597,21 +597,21 @@ func update_hud(distance_m: float, speed_kmh: float, coins: int, fuel_frac: floa
 	var f: float = clampf(fuel_frac, 0.0, 1.0)
 	_fuel_fg.size.x = 250.0 * f
 	_fuel_fg.color = Color(0.90, 0.20, 0.15) if f < 0.25 else Color(0.95, 0.55, 0.10)
-		# Dials: speed 0..90 km/h, RPM 0..8 (x1000, display only).
-		_speed_dial.value = clampf(speed_kmh / 90.0, 0.0, 1.0)
-		_speed_dial.readout = "%d" % int(speed_kmh)
-		_rpm_dial.value = clampf(rpm_frac, 0.0, 1.0)
-		_rpm_dial.readout = "%d" % int(round(clampf(rpm_frac, 0.0, 1.0) * 8.0))
-		# Progress to the finish line.
-		var frac: float = clampf(distance_m / maxf(finish_m, 1.0), 0.0, 1.0)
-		_progress.frac = frac
-		if _hud_draw_elapsed >= 1.0 / 30.0:
-			_hud_draw_elapsed = 0.0
-			_speed_dial.queue_redraw()
-			_rpm_dial.queue_redraw()
-			_progress.queue_redraw()
-		var remain: int = int(maxf(0.0, finish_m - distance_m))
-		_remain_label.text = "المتبقي للنهاية: %d م" % remain
+	# Dials: speed 0..90 km/h, RPM 0..8 (x1000, display only).
+	_speed_dial.value = clampf(speed_kmh / 90.0, 0.0, 1.0)
+	_speed_dial.readout = "%d" % int(speed_kmh)
+	_rpm_dial.value = clampf(rpm_frac, 0.0, 1.0)
+	_rpm_dial.readout = "%d" % int(round(clampf(rpm_frac, 0.0, 1.0) * 8.0))
+	# Progress to the finish line.
+	var frac: float = clampf(distance_m / maxf(finish_m, 1.0), 0.0, 1.0)
+	_progress.frac = frac
+	if _hud_draw_elapsed >= 1.0 / 30.0:
+		_hud_draw_elapsed = 0.0
+		_speed_dial.queue_redraw()
+		_rpm_dial.queue_redraw()
+		_progress.queue_redraw()
+	var remain: int = int(maxf(0.0, finish_m - distance_m))
+	_remain_label.text = "المتبقي للنهاية: %d م" % remain
 
 func set_flip_visible(value: bool) -> void:
 	_flip_label.visible = value
