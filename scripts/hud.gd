@@ -246,6 +246,8 @@ var _fin_newbest: Label
 var _speed_dial: DialGauge
 var _rpm_dial: DialGauge
 var _progress: FinishProgressBar
+var _distance_milestone_label: Label
+var _milestone_tween: Tween
 var _font: Font
 var _font_bold: Font
 
@@ -415,6 +417,16 @@ func _build() -> void:
 	_rpm_dial.position = Vector2(10, -156)
 	_rpm_dial.size = Vector2(140, 140)
 	add_child(_rpm_dial)
+	_distance_milestone_label = _make_label("", 36, _font_bold)
+	_distance_milestone_label.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	_distance_milestone_label.position = Vector2(-320, 112)
+	_distance_milestone_label.size = Vector2(640, 60)
+	_distance_milestone_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_distance_milestone_label.add_theme_color_override("font_color", Color(1.0, 0.84, 0.28))
+	_distance_milestone_label.add_theme_color_override("font_outline_color", Color(0.05, 0.06, 0.08, 0.95))
+	_distance_milestone_label.add_theme_constant_override("outline_size", 5)
+	_distance_milestone_label.visible = false
+	add_child(_distance_milestone_label)
 
 	_build_pause_overlay()
 	_build_gameover_overlay()
@@ -597,6 +609,22 @@ func update_hud(distance_m: float, speed_kmh: float, coins: int, fuel_frac: floa
 		_progress.queue_redraw()
 	var remain: int = int(maxf(0.0, finish_m - distance_m))
 	_remain_label.text = "المتبقي للنهاية: %d م" % remain
+
+func show_distance_milestone(meters: int) -> void:
+	if _distance_milestone_label == null:
+		return
+	if _milestone_tween != null and _milestone_tween.is_running():
+		_milestone_tween.kill()
+	_distance_milestone_label.text = "إنجاز المسافة: %d م" % meters
+	_distance_milestone_label.visible = true
+	_distance_milestone_label.modulate = Color.WHITE
+	_distance_milestone_label.scale = Vector2(0.82, 0.82)
+	_distance_milestone_label.pivot_offset = _distance_milestone_label.size * 0.5
+	_milestone_tween = create_tween()
+	_milestone_tween.tween_property(_distance_milestone_label, "scale", Vector2.ONE, 0.22).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	_milestone_tween.tween_interval(1.05)
+	_milestone_tween.tween_property(_distance_milestone_label, "modulate:a", 0.0, 0.35)
+	_milestone_tween.tween_callback(func() -> void: _distance_milestone_label.visible = false)
 
 func set_flip_visible(value: bool) -> void:
 	_flip_label.visible = value

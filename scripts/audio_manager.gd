@@ -237,7 +237,9 @@ func update_engine(speed_frac: float, gas: bool, enabled: bool, delta: float) ->
 	if _engine_player == null:
 		return
 	var rev: float = clampf(speed_frac + (0.23 if gas else 0.0), 0.0, 1.0)
-	var pitch: float = lerpf(0.85, 2.45, rev)
+	# Preserve the vehicle's identity: heavy lorry/Rosa loops stay deeper,
+	# while the Hilux family and vans climb higher under throttle.
+	var pitch: float = clampf(_engine_base_pitch * lerpf(0.85, 2.45, rev), 0.55, 2.6)
 	var blend: float = 1.0 - exp(-8.0 * delta)
 	_engine_player.pitch_scale = lerpf(_engine_player.pitch_scale, pitch, blend)
 	_engine_player.volume_db = lerpf(_engine_player.volume_db, lerpf(-23.0, -8.0, rev) + (3.0 if gas else 0.0), blend)

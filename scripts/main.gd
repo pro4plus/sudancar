@@ -92,6 +92,8 @@ var _stuck_timer := 0.0 # FIXES4-VERIFY: seconds spent stationary with gas on (s
 var _stuck_x := 0.0 # chassis x at the start of the current stationary window
 var _progress_timer := 0.0 # FIXES6: seconds since max_x last advanced (see _process)
 var _progress_x := 0.0 # FIXES6: max_x at the start of the current no-progress window
+const DISTANCE_MILESTONES := [100.0, 250.0, 500.0, 750.0, 1000.0, 1250.0, 1500.0, 1750.0, 2000.0, 2250.0, 2500.0, 2750.0]
+var _distance_milestone_index := 0
 
 var start_x := 0.0
 var max_x := 0.0
@@ -421,6 +423,26 @@ func _on_fuel_collected() -> void:
 	audio.play_fuel()
 	print("[FUEL] picked up at %.1fm — tank refilled" % dist_m)
 
+func _notification(what: int) -> void:
+	# Android can suspend the game while a touch pedal is held. Clear both
+	# inputs when focus is lost so gas / reverse never remain latched.
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and is_instance_valid(vehicle):
+		vehicle.set_gas(false)
+		vehicle.set_brake(false)
+
+func _check_distance_milestones() -> void:
+	var reached_milestone := 0.0
+	while _distance_milestone_index < DISTANCE_MILESTONES.size():
+		var target_m: float = DISTANCE_MILESTONES[_distance_milestone_index]
+		if dist_m < target_m:
+			break
+		reached_milestone = target_m
+		_distance_milestone_index += 1
+	if reached_milestone > 0.0:
+		hud.show_distance_milestone(int(reached_milestone))
+		if audio != null:
+			audio.play_coin()
+
 func _process(delta: float) -> void:
 	if get_tree().paused:
 		return
@@ -437,6 +459,7 @@ func _process(delta: float) -> void:
 			camera.offset = Vector2.ZERO
 		max_x = maxf(max_x, vehicle.chassis.global_position.x)
 		dist_m = maxf(0.0, (max_x - start_x) * TerrainGenerator.METERS_PER_PX)
+		_check_distance_milestones()
 		speed_kmh = absf(vehicle.chassis.linear_velocity.x) \
 			* TerrainGenerator.METERS_PER_PX * 3.6
 		_update_fuel(delta)
@@ -660,6 +683,7 @@ func restart_run() -> void:
 	fuel = fuel_max
 	max_x = start_x
 	dist_m = 0.0
+	_distance_milestone_index = 0
 	collectibles.reset()
 	hud.hide_overlays()
 	hud.set_flip_visible(false)
