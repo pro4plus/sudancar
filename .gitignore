@@ -1,0 +1,5 @@
+# Godot
+.godot/
+web-export/
+*.tmp
+*.log
