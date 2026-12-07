@@ -30,10 +30,13 @@ var _tab_vehicles_btn: Button
 var _tab_upgrades_btn: Button
 var _veh_name: Label
 var _veh_desc: Label
-var _veh_stats: Label
+var _veh_stats: Label # REDESIGN: unused now (stat bars replace the text stats) — kept so old references do not break.
 var _veh_price: Label
 var _veh_action_btn: Button
-var _veh_counter: Label
+var _veh_counter: Label # REDESIGN: unused now (the card list replaces prev/next + counter) — kept for compatibility.
+var _veh_thumb: TextureRect # REDESIGN: body-sprite thumbnail of the previewed vehicle.
+var _stat_fills := {} # REDESIGN: stat -> fill ColorRect (speed/torque/stability bars).
+var _veh_cards := {} # REDESIGN: vehicle id -> card Button (highlight the previewed one).
 
 func _ready() -> void:
 	save = SaveManager.new()
@@ -203,8 +206,60 @@ func _select_vehicle(vehicle_id: String) -> bool:
 	return true
 
 func _build_ui() -> void:
+	# REDESIGN (2026-12-06, ui-garage.jpg): one screen, no tabs — the
+	# reference garage has the vehicle on the LEFT (name + stat bars +
+	# upgrade buttons + green confirm) and a scrollable «اختر المركبة»
+	# card list on the RIGHT. The old two-tab layout (vehicles tab with
+	# prev/next browsing, upgrades on a separate tab) is gone; the three
+	# upgrade tracks now live in the left panel under the stat bars, and
+	# the nine vehicles are cards with body-sprite thumbnails. The
+	# workshop feel comes from a muted street backdrop (dark overlay)
+	# plus a small code-drawn Sudanese flag; the parked 3D showcase is
+	# hidden — the body sprite is the thumbnail now (left panel + cards).
 	var ui := CanvasLayer.new()
 	add_child(ui)
+
+	# Workshop backdrop: mute the street into a dark backdrop.
+	var backdrop := ColorRect.new()
+	backdrop.set_anchors_preset(Control.PRESET_FULL_RECT)
+	backdrop.color = Color(0.05, 0.045, 0.04, 0.62)
+	backdrop.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ui.add_child(backdrop)
+	# Small Sudanese flag, top-right (red/white/black stripes + green
+	# triangle), drawn with rects — the workshop in the reference has
+	# Sudanese flags on the wall.
+	var flag := Control.new()
+	flag.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	flag.position = Vector2(-148, 14)
+	flag.size = Vector2(124, 62)
+	flag.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ui.add_child(flag)
+	var stripe_h := 62.0 / 3.0
+	for i in 3:
+		var stripe := ColorRect.new()
+		stripe.position = Vector2(0, i * stripe_h)
+		stripe.size = Vector2(124, stripe_h)
+		stripe.color = [Color(0.75, 0.08, 0.12), Color(0.95, 0.95, 0.95), Color(0.05, 0.05, 0.05)][i]
+		stripe.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		flag.add_child(stripe)
+	var tri := Polygon2D.new()
+	tri.polygon = PackedVector2Array([Vector2(0, 0), Vector2(52, 31), Vector2(0, 62)])
+	tri.color = Color(0.05, 0.45, 0.20)
+	flag.add_child(tri)
+
+	# Back button, top-left (moved up from the bottom so the left panel
+	# can run the full height of the screen).
+	var back_btn := Button.new()
+	back_btn.text = "رجوع"
+	back_btn.focus_mode = Control.FOCUS_NONE
+	back_btn.add_theme_font_override("font", _font(true))
+	back_btn.add_theme_font_size_override("font_size", 26)
+	back_btn.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	back_btn.position = Vector2(24, 14)
+	back_btn.size = Vector2(130, 52)
+	back_btn.pressed.connect(_on_back_pressed)
+	audio.bind_click(back_btn)
+	ui.add_child(back_btn)
 
 	var title := _make_label("الكراج", 32, true)
 	title.set_anchors_preset(Control.PRESET_CENTER_TOP)
@@ -212,51 +267,35 @@ func _build_ui() -> void:
 	title.size = Vector2(800, 62)
 	ui.add_child(title)
 
-	# Balance under the title: banknote icon + total coins.
+	# Balance under the title: banknote icon + total coins, in one
+	# centred HBox inside the CanvasLayer — the old version put the
+	# icon as a world-space Sprite2D and the label in the CanvasLayer,
+	# so they drifted apart across viewports and the icon overlapped
+	# the text. One HBox keeps them glued together.
+	var balance_row := HBoxContainer.new()
+	balance_row.add_theme_constant_override("separation", 8)
+	balance_row.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	balance_row.position = Vector2(-150, 72)
+	balance_row.size = Vector2(300, 50)
+	balance_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	ui.add_child(balance_row)
 	if ResourceLoader.exists(COIN_TEXTURE):
 		var coin_tex := load(COIN_TEXTURE) as Texture2D
-		var icon := Sprite2D.new()
+		var icon := TextureRect.new()
 		icon.texture = coin_tex
-		icon.position = Vector2(505, 97)
-		icon.scale = Vector2.ONE * (44.0 / float(coin_tex.get_width()))
-		ui.add_child(icon)
+		icon.custom_minimum_size = Vector2(44, 44)
+		icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		balance_row.add_child(icon)
 	_balance_label = _make_label("", 26, true)
 	_balance_label.add_theme_color_override("font_color", Color(1.0, 0.85, 0.30))
-	_balance_label.set_anchors_preset(Control.PRESET_CENTER_TOP)
-	_balance_label.position = Vector2(-300, 72)
-	_balance_label.size = Vector2(600, 50)
-	ui.add_child(_balance_label)
+	_balance_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	balance_row.add_child(_balance_label)
 
-	# FIXES2: two tabs — the vehicles get their OWN screen with a large
-	# preview, the upgrades get their own screen. No more 9 tiny cards
-	# squeezed above 3 upgrade rows on one crowded screen.
-	_tab_vehicles_btn = _make_tab_button("المركبات")
-	_tab_vehicles_btn.set_anchors_preset(Control.PRESET_CENTER_TOP)
-	_tab_vehicles_btn.position = Vector2(-220, 130)
-	_tab_vehicles_btn.size = Vector2(200, 56)
-	_tab_vehicles_btn.pressed.connect(func() -> void: _set_section("vehicles"))
-	audio.bind_click(_tab_vehicles_btn)
-	ui.add_child(_tab_vehicles_btn)
-	_tab_upgrades_btn = _make_tab_button("الترقيات")
-	_tab_upgrades_btn.set_anchors_preset(Control.PRESET_CENTER_TOP)
-	_tab_upgrades_btn.position = Vector2(20, 130)
-	_tab_upgrades_btn.size = Vector2(200, 56)
-	_tab_upgrades_btn.pressed.connect(func() -> void: _set_section("upgrades"))
-	audio.bind_click(_tab_upgrades_btn)
-	ui.add_child(_tab_upgrades_btn)
-
+	# Single screen now: both sections are always visible (left panel +
+	# right card list). The old tab buttons are gone.
 	_vehicles_section = Control.new()
 	_vehicles_section.set_anchors_preset(Control.PRESET_FULL_RECT)
-	# FIX3 — the sections MUST NOT eat clicks: a full-rect Control
-	# defaults to MOUSE_FILTER_STOP, and both sections are added to the
-	# CanvasLayer AFTER the tab buttons, so they sit above the tabs in
-	# GUI picking order and swallow every tap on the tab row — the
-	# «الترقيات» button never received a press (reproduced in the web
-	# build: identical screenshots before/after the tap, tab highlight
-	# never switched). IGNORE lets clicks fall through to the tabs
-	# (and to nothing else — there is nothing below the sections but
-	# the tab buttons); the sections' CHILDREN (panel, buttons) still
-	# receive their own input normally.
 	_vehicles_section.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	ui.add_child(_vehicles_section)
 	_build_vehicles_section(_vehicles_section)
@@ -267,27 +306,6 @@ func _build_ui() -> void:
 	ui.add_child(_upgrades_section)
 	_build_upgrades_section(_upgrades_section)
 
-	var back_btn := Button.new()
-	back_btn.text = "رجوع"
-	back_btn.focus_mode = Control.FOCUS_NONE
-	back_btn.add_theme_font_override("font", _font(true))
-	back_btn.add_theme_font_size_override("font_size", 32)
-	back_btn.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
-	back_btn.position = Vector2(24, -84)
-	back_btn.size = Vector2(180, 64)
-	back_btn.pressed.connect(_on_back_pressed)
-	audio.bind_click(back_btn)
-	ui.add_child(back_btn)
-
-	var hint := _make_label("اجمع أوراق الجنيه في الجولات لتشتري ترقيات", 18, false)
-	hint.add_theme_color_override("font_color", Color(0.85, 0.85, 0.85))
-	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	hint.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
-	hint.position = Vector2(-560, -60)
-	hint.size = Vector2(540, 36)
-	ui.add_child(hint)
-
-	_set_section("vehicles")
 	_refresh_ui()
 
 func _make_tab_button(text: String) -> Button:
@@ -312,33 +330,30 @@ func _style_tab(btn: Button, active: bool) -> void:
 		bs.content_margin_bottom = 4
 		btn.add_theme_stylebox_override(state, bs)
 
-# Switch sections: tab styles, section visibility, showcase visibility,
-# and the camera (the vehicle tab zooms 1.5x onto the parked vehicle so
-# it renders ~625 px wide, big and clear; the upgrades tab uses the
-# normal wide view). The camera maths: vehicle at world (-200, -wheel_drop)
-# renders at screen (351,400) with camera (-7,-122) at zoom 1.5.
+# REDESIGN: the tabs are gone — one screen, both panels always
+# visible. _set_section stays as a compatibility stub (the
+# --screenshot-garage-upgrades hook still calls it): it only records
+# the section and hides the 3D showcase (the body sprite is the
+# thumbnail now), keeping the wide camera on the muted street backdrop.
 func _set_section(section: String) -> void:
 	_section = section
-	_vehicles_section.visible = section == "vehicles"
-	_upgrades_section.visible = section == "upgrades"
-	_style_tab(_tab_vehicles_btn, section == "vehicles")
-	_style_tab(_tab_upgrades_btn, section == "upgrades")
 	if _showcase != null and is_instance_valid(_showcase):
-		_showcase.visible = section == "vehicles"
-	if section == "vehicles":
-		_camera.zoom = Vector2(1.5, 1.5)
-		_camera.global_position = Vector2(-7, -122)
-	else:
+		_showcase.visible = false
+	if _camera != null:
 		_camera.zoom = Vector2.ONE
 		_camera.global_position = Vector2(140, -145)
 
-# Vehicles section: the world showcase (big, left) + a large info panel
-# (right) + prev/next browsing + a counter. Nothing else on this screen.
+# REDESIGN — left panel: the PREVIEWED vehicle (name + description +
+# body-sprite thumbnail + speed/torque/stability bars) with the three
+# upgrade rows under it and the green confirm button at the bottom.
+# The old prev/next browsing is gone — the right-hand card list picks
+# the preview now. Panel: x=24, y=130, 560x570 (full height; the back
+# button moved to the top-left).
 func _build_vehicles_section(parent: Control) -> void:
 	var panel := PanelContainer.new()
-	panel.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-	panel.position = Vector2(-520, 210)
-	panel.size = Vector2(500, 420)
+	panel.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	panel.position = Vector2(24, 120)
+	panel.size = Vector2(520, 590)
 	var style := StyleBoxFlat.new()
 	style.bg_color = Color(0.08, 0.09, 0.12, 0.95)
 	style.corner_radius_top_left = 12
@@ -350,74 +365,102 @@ func _build_vehicles_section(parent: Control) -> void:
 	var margin := MarginContainer.new()
 	margin.add_theme_constant_override("margin_left", 20)
 	margin.add_theme_constant_override("margin_right", 20)
-	margin.add_theme_constant_override("margin_top", 14)
-	margin.add_theme_constant_override("margin_bottom", 14)
+	margin.add_theme_constant_override("margin_top", 10)
+	margin.add_theme_constant_override("margin_bottom", 10)
 	panel.add_child(margin)
 	var box := VBoxContainer.new()
-	box.add_theme_constant_override("separation", 8)
+	box.add_theme_constant_override("separation", 2)
 	margin.add_child(box)
-	_veh_name = _make_label("", 36, true)
+	_veh_name = _make_label("", 32, true)
 	_veh_name.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	box.add_child(_veh_name)
-	_veh_desc = _make_label("", 20, false)
+	_veh_desc = _make_label("", 18, false)
 	_veh_desc.add_theme_color_override("font_color", Color(0.85, 0.85, 0.85))
 	_veh_desc.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	box.add_child(_veh_desc)
-	_veh_stats = _make_label("", 22, false)
-	_veh_stats.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	box.add_child(_veh_stats)
-	_veh_price = _make_label("", 24, true)
+	# Body-sprite thumbnail of the previewed vehicle (the showcase is
+	# hidden in the redesign; the sprite IS the preview).
+	_veh_thumb = TextureRect.new()
+	_veh_thumb.custom_minimum_size = Vector2(480, 56)
+	_veh_thumb.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	_veh_thumb.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	box.add_child(_veh_thumb)
+	_veh_price = _make_label("", 22, true)
 	_veh_price.add_theme_color_override("font_color", Color(1.0, 0.85, 0.30))
 	_veh_price.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	box.add_child(_veh_price)
+	# Stat bars: speed / torque / stability (fractions computed in
+	# _refresh_ui from the vehicle config; see _stat_frac). Each bar is
+	# a single 20 px row: the caption is drawn OVER the bar (a child
+	# of the bar, not a VBox row) — a separate caption label made the
+	# rows ~34 px tall and the panel overflowed. The bar bg is a
+	# fixed 360 px; the caption sits on its right end.
+	for stat in ["speed", "torque", "stability"]:
+		var bg := ColorRect.new()
+		bg.custom_minimum_size = Vector2(360, 20)
+		bg.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		bg.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		bg.color = Color(0.22, 0.22, 0.25)
+		box.add_child(bg)
+		var fill := ColorRect.new()
+		fill.color = {"speed": Color(0.25, 0.75, 0.35), "torque": Color(0.95, 0.55, 0.10), "stability": Color(0.25, 0.55, 0.95)}[stat]
+		fill.set_anchors_preset(Control.PRESET_TOP_LEFT)
+		fill.position = Vector2(0, 0)
+		fill.size = Vector2(0, 20)
+		bg.add_child(fill)
+		_stat_fills[stat] = fill
+		var cap := _make_label({"speed": "السرعة", "torque": "العزم", "stability": "الثبات"}[stat], 16, true)
+		cap.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		cap.position = Vector2(0, -5)
+		cap.size = Vector2(360, 30)
+		bg.add_child(cap)
+	# The three upgrade rows, compact (narrow + one buy line each).
+	for track in Upgrades.TRACKS:
+		box.add_child(_build_row(track, true))
+	# Green confirm: selects/buys the previewed vehicle, then the menu.
 	_veh_action_btn = Button.new()
 	_veh_action_btn.focus_mode = Control.FOCUS_NONE
 	_veh_action_btn.add_theme_font_override("font", _font(true))
 	_veh_action_btn.add_theme_font_size_override("font_size", 28)
-	_veh_action_btn.custom_minimum_size = Vector2(0, 64)
-	_veh_action_btn.pressed.connect(_on_preview_action)
+	_veh_action_btn.custom_minimum_size = Vector2(0, 52)
+	_veh_action_btn.pressed.connect(_on_confirm_pressed)
 	audio.bind_click(_veh_action_btn)
 	box.add_child(_veh_action_btn)
 
-	# Prev / next browsing under the showcase + a counter.
-	var prev_btn := Button.new()
-	prev_btn.text = "السابق"
-	prev_btn.focus_mode = Control.FOCUS_NONE
-	prev_btn.add_theme_font_override("font", _font(true))
-	prev_btn.add_theme_font_size_override("font_size", 28)
-	prev_btn.set_anchors_preset(Control.PRESET_TOP_LEFT)
-	prev_btn.position = Vector2(120, 560)
-	prev_btn.size = Vector2(180, 64)
-	prev_btn.pressed.connect(func() -> void: _preview_step(-1))
-	audio.bind_click(prev_btn)
-	parent.add_child(prev_btn)
-	_veh_counter = _make_label("", 24, true)
-	_veh_counter.set_anchors_preset(Control.PRESET_TOP_LEFT)
-	_veh_counter.position = Vector2(320, 560)
-	_veh_counter.size = Vector2(160, 64)
-	_veh_counter.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	parent.add_child(_veh_counter)
-	var next_btn := Button.new()
-	next_btn.text = "التالي"
-	next_btn.focus_mode = Control.FOCUS_NONE
-	next_btn.add_theme_font_override("font", _font(true))
-	next_btn.add_theme_font_size_override("font_size", 28)
-	next_btn.set_anchors_preset(Control.PRESET_TOP_LEFT)
-	next_btn.position = Vector2(500, 560)
-	next_btn.size = Vector2(180, 64)
-	next_btn.pressed.connect(func() -> void: _preview_step(1))
-	audio.bind_click(next_btn)
-	parent.add_child(next_btn)
+# REDESIGN — confirm: buy/select the previewed vehicle (same rules as
+# the old action button), then return to the menu. If the vehicle is
+# locked and unaffordable the button is disabled, so this never runs
+# in that state.
+func _on_confirm_pressed() -> void:
+	var vehicle_id: String = Vehicles.IDS[_veh_index]
+	if save.selected_vehicle == vehicle_id:
+		_on_back_pressed()
+		return
+	if Vehicles.TEST_UNLOCK_ALL:
+		_select_vehicle(vehicle_id)
+		_on_back_pressed()
+		return
+	if vehicle_id in save.owned_vehicles:
+		_select_vehicle(vehicle_id)
+		_on_back_pressed()
+		return
+	if _buy_vehicle(vehicle_id):
+		_select_vehicle(vehicle_id)
+		_on_back_pressed()
 
-# Upgrades section: the three upgrade rows, full-width and roomy, on
-# their own screen (the showcase is hidden on this tab). The rows sit
-# inside one opaque panel so no street sign shows through the gaps
-# between them.
+# REDESIGN — right panel: the «اختر المركبة» card list (the old
+# upgrades tab is gone; the upgrade rows moved into the left panel).
+# One card per PDF vehicle: body-sprite thumbnail + name + status /
+# price. Tapping a card previews that vehicle in the left panel.
+# Panel: x=608, y=130, 648x570. Nine cards × ~64 px scroll inside.
 func _build_upgrades_section(parent: Control) -> void:
 	var panel := PanelContainer.new()
-	panel.set_anchors_preset(Control.PRESET_CENTER_TOP)
-	panel.position = Vector2(-550, 210)
-	panel.size = Vector2(1100, 410)
+	# REDESIGN: anchored TOP_RIGHT so the panel hugs the right edge on
+	# any viewport (the old absolute TOP_LEFT x=608 overflowed a
+	# 1152 px-wide window and clipped the cards).
+	panel.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	panel.position = Vector2(-604, 120)
+	panel.size = Vector2(580, 590)
 	var style := StyleBoxFlat.new()
 	style.bg_color = Color(0.06, 0.07, 0.10, 0.97)
 	style.corner_radius_top_left = 12
@@ -432,11 +475,83 @@ func _build_upgrades_section(parent: Control) -> void:
 	margin.add_theme_constant_override("margin_top", 12)
 	margin.add_theme_constant_override("margin_bottom", 12)
 	panel.add_child(margin)
-	var rows := VBoxContainer.new()
-	rows.add_theme_constant_override("separation", 12)
-	margin.add_child(rows)
-	for track in Upgrades.TRACKS:
-		rows.add_child(_build_row(track))
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 8)
+	margin.add_child(box)
+	var header := _make_label("اختر المركبة", 28, true)
+	header.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	box.add_child(header)
+	var scroll := ScrollContainer.new()
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	box.add_child(scroll)
+	var list := VBoxContainer.new()
+	list.add_theme_constant_override("separation", 8)
+	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.add_child(list)
+	for i in Vehicles.IDS.size():
+		var vid: String = Vehicles.IDS[i]
+		var card := _build_vehicle_card(vid, i)
+		list.add_child(card)
+		_veh_cards[vid] = card
+
+# One vehicle card: thumbnail + name + status/price. Tapping previews
+# the vehicle (left panel) — buying/selecting happens on «تأكيد».
+func _build_vehicle_card(vid: String, index: int) -> Button:
+	var cfg = Vehicles.config_for(vid)
+	var card := Button.new()
+	card.focus_mode = Control.FOCUS_NONE
+	card.custom_minimum_size = Vector2(0, 84)
+	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	card.pressed.connect(func() -> void: _preview_vehicle(index))
+	audio.bind_click(card)
+	# The button face is empty (text would sit under the children);
+	# the card content is a row of child controls instead.
+	card.add_theme_stylebox_override("normal", StyleBoxEmpty.new())
+	card.add_theme_stylebox_override("hover", StyleBoxEmpty.new())
+	card.add_theme_stylebox_override("pressed", StyleBoxEmpty.new())
+	card.add_theme_stylebox_override("disabled", StyleBoxEmpty.new())
+	card.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	var bg := PanelContainer.new()
+	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
+	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	card.add_child(bg)
+	var row := HBoxContainer.new()
+	row.set_anchors_preset(Control.PRESET_FULL_RECT)
+	row.add_theme_constant_override("separation", 12)
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bg.add_child(row)
+	var texts := VBoxContainer.new()
+	texts.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	texts.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_child(texts)
+	var name_l := _make_label(Vehicles.name_for(vid), 24, true)
+	name_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	name_l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	texts.add_child(name_l)
+	var status_l := _make_label("", 18, false)
+	status_l.add_theme_color_override("font_color", Color(1.0, 0.85, 0.30))
+	status_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	status_l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	texts.add_child(status_l)
+	var thumb := TextureRect.new()
+	thumb.texture = load(cfg.BODY_TEXTURE) as Texture2D
+	thumb.custom_minimum_size = Vector2(130, 56)
+	thumb.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	thumb.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	thumb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_child(thumb)
+	# Stash the styleable parts on the card for _refresh_ui.
+	card.set_meta("bg", bg)
+	card.set_meta("status", status_l)
+	return card
+
+# Preview a vehicle by index (card tap): rebuild the thumbnail + left
+# panel. The 3D showcase stays hidden in the redesign.
+func _preview_vehicle(index: int) -> void:
+	_veh_index = clampi(index, 0, Vehicles.IDS.size() - 1)
+	_rebuild_showcase()
+	_refresh_ui()
 
 # Browse the preview: step wraps around the nine vehicles.
 func _preview_step(delta: int) -> void:
@@ -458,9 +573,15 @@ func _on_preview_action() -> void:
 	elif save.selected_vehicle != vehicle_id:
 		_select_vehicle(vehicle_id)
 
-func _build_row(track: String) -> PanelContainer:
+func _build_row(track: String, compact: bool = false) -> PanelContainer:
 	var panel := PanelContainer.new()
-	panel.custom_minimum_size = Vector2(1100, 120)
+	# REDESIGN: compact rows live in the 520 px left panel — ONE line
+	# (name + pips + buy button), ~48 px tall, so all three tracks fit
+	# under the stat bars (the old two-line row was ~96 px and the
+	# third row fell off the screen). The level label and effect text
+	# are dropped in compact mode (the pips show the level); the labels
+	# are still created so _refresh_ui can set their text safely.
+	panel.custom_minimum_size = Vector2(0, 0) if compact else Vector2(1100, 120)
 	# Opaque dark panel so the street behind never bleeds through the text.
 	var style := StyleBoxFlat.new()
 	style.bg_color = Color(0.08, 0.09, 0.12, 0.95)
@@ -470,61 +591,35 @@ func _build_row(track: String) -> PanelContainer:
 	style.corner_radius_bottom_right = 14
 	panel.add_theme_stylebox_override("panel", style)
 	var margin := MarginContainer.new()
-	margin.add_theme_constant_override("margin_left", 14)
-	margin.add_theme_constant_override("margin_right", 14)
-	margin.add_theme_constant_override("margin_top", 4)
-	margin.add_theme_constant_override("margin_bottom", 4)
+	margin.add_theme_constant_override("margin_left", 12)
+	margin.add_theme_constant_override("margin_right", 12)
+	margin.add_theme_constant_override("margin_top", 2)
+	margin.add_theme_constant_override("margin_bottom", 2)
 	panel.add_child(margin)
-	var box := VBoxContainer.new()
-	box.add_theme_constant_override("separation", 2)
-	margin.add_child(box)
 
-	# Top line: name + level pips + "n/5".
-	var top := HBoxContainer.new()
-	top.add_theme_constant_override("separation", 10)
-	box.add_child(top)
-	# Stage 5C: name 20 pt (was 24) — the row's TRUE height is driven by
-	# its content, not by custom_minimum_size: at 24 pt the name label
-	# alone is ~50 px and the row measured ~118 px, so the third row
-	# fell off the 720 px screen (its buy line was cut off).
-	var name_l := _make_label(Upgrades.TRACK_NAMES[track], 24, true)
-	name_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	name_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	name_l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	top.add_child(name_l)
 	var pips := HBoxContainer.new()
-	pips.add_theme_constant_override("separation", 6)
+	pips.add_theme_constant_override("separation", 5)
 	pips.alignment = BoxContainer.ALIGNMENT_CENTER
 	pips.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var pip_size := 18.0 if compact else 24.0
 	for i in Upgrades.MAX_LEVEL:
 		var pip := ColorRect.new()
-		pip.custom_minimum_size = Vector2(24, 24)
+		pip.custom_minimum_size = Vector2(pip_size, pip_size)
 		pip.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		pip.color = Color(0.25, 0.25, 0.25)
 		pips.add_child(pip)
-	top.add_child(pips)
 	var lv_l := _make_label("", 22, true)
 	lv_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	lv_l.custom_minimum_size = Vector2(52, 30)
 	lv_l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	top.add_child(lv_l)
-
-	# Line 2: effect text + buy button on ONE line — a separate button row
-	# would make each panel ~190 px tall and the third row would fall off
-	# the 720 px screen (Arabic line metrics are ~1.9x point size).
-	# Insufficient funds is shown as the disabled button's own text.
-	var line2 := HBoxContainer.new()
-	line2.add_theme_constant_override("separation", 12)
-	box.add_child(line2)
-	var effect := _make_label("", 20, false)
+	var effect := _make_label("", 18 if compact else 20, false)
 	effect.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	effect.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	line2.add_child(effect)
 	var buy_btn := Button.new()
 	buy_btn.focus_mode = Control.FOCUS_NONE
 	buy_btn.add_theme_font_override("font", _font(true))
-	buy_btn.add_theme_font_size_override("font_size", 22)
-	buy_btn.custom_minimum_size = Vector2(280, 52)
+	buy_btn.add_theme_font_size_override("font_size", 18 if compact else 22)
+	buy_btn.custom_minimum_size = Vector2(150, 40) if compact else Vector2(280, 52)
 	# Flat stylebox with 2 px content margins: the default theme button
 	# (22 pt font + ~16 px stylebox margins) made this line ~60 px tall
 	# and the row ~118 px. At 18 pt + 2 px margins the button is ~44 px,
@@ -546,45 +641,143 @@ func _build_row(track: String) -> PanelContainer:
 		buy_btn.add_theme_stylebox_override(state, bs)
 	buy_btn.pressed.connect(func() -> void: _buy(track))
 	audio.bind_click(buy_btn)
-	line2.add_child(buy_btn)
+
+	if compact:
+		var line := HBoxContainer.new()
+		line.add_theme_constant_override("separation", 8)
+		margin.add_child(line)
+		var name_l := _make_label(Upgrades.TRACK_NAMES[track], 22, true)
+		name_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		name_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		name_l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		line.add_child(name_l)
+		line.add_child(pips)
+		line.add_child(buy_btn)
+	else:
+		var box := VBoxContainer.new()
+		box.add_theme_constant_override("separation", 2)
+		margin.add_child(box)
+		# Top line: name + level pips + "n/5".
+		var top := HBoxContainer.new()
+		top.add_theme_constant_override("separation", 10)
+		box.add_child(top)
+		# Stage 5C: name 20 pt (was 24) — the row's TRUE height is driven by
+		# its content, not by custom_minimum_size: at 24 pt the name label
+		# alone is ~50 px and the row measured ~118 px, so the third row
+		# fell off the 720 px screen (its buy line was cut off).
+		var name_l := _make_label(Upgrades.TRACK_NAMES[track], 24, true)
+		name_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		name_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		name_l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		top.add_child(name_l)
+		top.add_child(pips)
+		top.add_child(lv_l)
+		# Line 2: effect text + buy button on ONE line — a separate button row
+		# would make each panel ~190 px tall and the third row would fall off
+		# the 720 px screen (Arabic line metrics are ~1.9x point size).
+		# Insufficient funds is shown as the disabled button's own text.
+		var line2 := HBoxContainer.new()
+		line2.add_theme_constant_override("separation", 12)
+		box.add_child(line2)
+		line2.add_child(effect)
+		line2.add_child(buy_btn)
 
 	_rows[track] = {"pips": pips, "level": lv_l, "effect": effect, "button": buy_btn}
 	return panel
 
+# REDESIGN — stat-bar fractions, normalised across the nine vehicles:
+# speed from top speed (520..760 px/s), torque from engine torque
+# (312k..711k), stability from chassis mass (heavier = more planted,
+# 15.5..28). All clamp to 0..1.
+static func _stat_frac(cfg, stat: String) -> float:
+	match stat:
+		"speed":
+			return clampf(float(cfg.MAX_SPEED_PX) / 800.0, 0.0, 1.0)
+		"torque":
+			return clampf(float(cfg.ENGINE_TORQUE) / 750000.0, 0.0, 1.0)
+		"stability":
+			return clampf(float(cfg.CHASSIS_MASS) / 28.0, 0.0, 1.0)
+	return 0.5
+
 func _refresh_ui() -> void:
 	_balance_label.text = "رصيدك: %d" % save.total_coins
-	# FIXES2 — the vehicle INFO PANEL for the previewed vehicle (the big
-	# showcase). Stats are derived from the vehicle's own config:
-	# top speed in km/h (30 px = 1 m, so x0.12), approximate range from
-	# the tank size (~5.4 m per tank unit), and the weight class from
-	# the chassis mass.
+	# REDESIGN — left panel for the PREVIEWED vehicle: name, description,
+	# body-sprite thumbnail, price, and the three stat bars. Stat
+	# fractions are normalised across the nine (see _stat_frac): speed
+	# from top speed, torque from engine torque, stability from chassis
+	# mass (heavier = more planted). Bars are 400 px wide, fixed.
 	var vid: String = Vehicles.IDS[_veh_index]
 	var cfg = Vehicles.config_for(vid)
 	_veh_name.text = Vehicles.name_for(vid)
 	_veh_desc.text = Vehicles.desc_for(vid)
-	var top_kmh: int = int(round(cfg.MAX_SPEED_PX * 0.12))
-	var range_m: int = int(round(cfg.FUEL_TANK_BASE * 5.4 / 10.0)) * 10
-	var weight: String = "خفيف" if cfg.CHASSIS_MASS < 14 else ("ثقيل" if cfg.CHASSIS_MASS > 20 else "متوسط")
-	_veh_stats.text = "السرعة القصوى: %d كم في الساعة\nالمدى التقريبي: %d م\nالوزن: %s" % [top_kmh, range_m, weight]
-	_veh_counter.text = "%d من %d" % [_veh_index + 1, Vehicles.IDS.size()]
+	_veh_thumb.texture = load(cfg.BODY_TEXTURE) as Texture2D
+	for stat in ["speed", "torque", "stability"]:
+		var fill: ColorRect = _stat_fills[stat]
+		fill.size = Vector2(clampf(_stat_frac(cfg, stat), 0.05, 1.0) * 360.0, 20)
 	if vid in save.owned_vehicles:
 		_veh_price.text = "مملوكة"
 	else:
 		_veh_price.text = "السعر: %d" % Vehicles.price_for(vid)
+	# REDESIGN — the green confirm button: its label is the action it
+	# will take (confirm / select+confirm / buy+confirm); disabled
+	# only when the vehicle is locked and unaffordable.
+	var confirm_style := StyleBoxFlat.new()
+	confirm_style.bg_color = Color(0.10, 0.42, 0.22)
+	confirm_style.corner_radius_top_left = 8
+	confirm_style.corner_radius_top_right = 8
+	confirm_style.corner_radius_bottom_left = 8
+	confirm_style.corner_radius_bottom_right = 8
+	confirm_style.border_color = Color(1, 1, 1, 0.35)
+	confirm_style.set_border_width_all(2)
+	for state in ["normal", "hover", "pressed"]:
+		_veh_action_btn.add_theme_stylebox_override(state, confirm_style)
+	var disabled_style := StyleBoxFlat.new()
+	disabled_style.bg_color = Color(0.16, 0.16, 0.18)
+	disabled_style.corner_radius_top_left = 8
+	disabled_style.corner_radius_top_right = 8
+	disabled_style.corner_radius_bottom_left = 8
+	disabled_style.corner_radius_bottom_right = 8
+	disabled_style.border_color = Color(1, 1, 1, 0.20)
+	disabled_style.set_border_width_all(2)
+	_veh_action_btn.add_theme_stylebox_override("disabled", disabled_style)
+	_veh_action_btn.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
 	if save.selected_vehicle == vid:
-		_veh_action_btn.text = "مختارة"
-		_veh_action_btn.disabled = true
+		_veh_action_btn.text = "تأكيد"
+		_veh_action_btn.disabled = false
 	elif vid in save.owned_vehicles or Vehicles.TEST_UNLOCK_ALL:
-		_veh_action_btn.text = "اختيار"
+		_veh_action_btn.text = "اختيار وتأكيد"
 		_veh_action_btn.disabled = false
 	else:
 		var cost: int = Vehicles.price_for(vid)
 		if save.total_coins >= cost:
-			_veh_action_btn.text = "شراء: %d" % cost
+			_veh_action_btn.text = "شراء وتأكيد: %d" % cost
 			_veh_action_btn.disabled = false
 		else:
 			_veh_action_btn.text = "رصيد غير كافٍ"
 			_veh_action_btn.disabled = true
+	# REDESIGN — card list: highlight the previewed card (green tint)
+	# and show each card's status (selected / owned / price).
+	for card_vid in _veh_cards:
+		var card: Button = _veh_cards[card_vid]
+		var card_bg: PanelContainer = card.get_meta("bg")
+		var card_style := StyleBoxFlat.new()
+		card_style.bg_color = Color(0.10, 0.42, 0.22, 0.95) if card_vid == vid \
+			else Color(0.08, 0.09, 0.12, 0.95)
+		card_style.corner_radius_top_left = 8
+		card_style.corner_radius_top_right = 8
+		card_style.corner_radius_bottom_left = 8
+		card_style.corner_radius_bottom_right = 8
+		card_style.border_color = Color(1, 1, 1, 0.35) if card_vid == vid \
+			else Color(1, 1, 1, 0.15)
+		card_style.set_border_width_all(2)
+		card_bg.add_theme_stylebox_override("panel", card_style)
+		var status_l: Label = card.get_meta("status")
+		if save.selected_vehicle == card_vid:
+			status_l.text = "مختارة"
+		elif card_vid in save.owned_vehicles:
+			status_l.text = "مملوكة"
+		else:
+			status_l.text = "السعر: %d" % Vehicles.price_for(card_vid)
 	# Upgrade rows show the SELECTED vehicle's real numbers (the vans
 	# have different base torque and tank size from the Hilux).
 	var sel_cfg = Vehicles.config_for(save.selected_vehicle)
@@ -750,22 +943,21 @@ func _run_unlock_test() -> void:
 	if not _select_vehicle("hilux"):
 		ok = false
 		print("[UNLOCK-TEST] FAIL: hilux select rejected")
-	# FIXES2: the preview action button must read "اختيار" / "مختارة" —
-	# never a buy state — for every vehicle while the unlock is on.
+	# REDESIGN (2026-12-06): the confirm button now reads «تأكيد» for the
+	# selected vehicle and «اختيار وتأكيد» for the others while the
+	# unlock is on — never a buy state. The old prev/next counter is
+	# gone (card list replaces it), so there is no counter to check.
 	# The button acts on the PREVIEWED vehicle, so step the preview
-	# through all nine and read the button + price label each time.
+	# through all nine and read the button + name each time.
 	_refresh_ui()
 	for i in Vehicles.IDS.size():
 		_veh_index = i
 		_refresh_ui()
 		var vid: String = Vehicles.IDS[i]
-		var expect: String = "مختارة" if vid == "hilux" else "اختيار"
+		var expect: String = "تأكيد" if vid == "hilux" else "اختيار وتأكيد"
 		if _veh_action_btn.text != expect:
 			ok = false
 			print("[UNLOCK-TEST] FAIL: action button %s='%s' (expect '%s')" % [vid, _veh_action_btn.text, expect])
-		if _veh_counter.text != "%d من %d" % [i + 1, Vehicles.IDS.size()]:
-			ok = false
-			print("[UNLOCK-TEST] FAIL: counter '%s' (expect '%d من %d')" % [_veh_counter.text, i + 1, Vehicles.IDS.size()])
 		if _veh_name.text != Vehicles.name_for(vid):
 			ok = false
 			print("[UNLOCK-TEST] FAIL: name '%s' (expect '%s')" % [_veh_name.text, Vehicles.name_for(vid)])
@@ -825,6 +1017,13 @@ func _run_vehicle_test() -> void:
 	print("[VEHICLE-TEST] original save best=%.1f coins=%d sel=%s owned=%s" % [
 		orig_best, orig_coins, orig_sel, str(orig_owned)])
 	var ok := true
+	# Same precondition as test-b/c: the select-of-unowned guard is
+	# bypassed while TEST_UNLOCK_ALL is on, so this test only runs
+	# with the flag off (flip it temporarily, restore true after).
+	if Vehicles.TEST_UNLOCK_ALL:
+		print("[VEHICLE-TEST] SKIP — flag is on; flip it to false to exercise the buy/select guards")
+		get_tree().quit()
+		return
 
 	save.total_coins = 1400
 	save.owned_vehicles = ["hilux"]
@@ -1025,7 +1224,7 @@ func _run_vehicle_test_c() -> void:
 		get_tree().quit()
 		return
 
-	save.total_coins = 8000
+	save.total_coins = 5000
 	save.owned_vehicles = ["hilux"]
 	save.selected_vehicle = "hilux"
 	save.save_to_disk()

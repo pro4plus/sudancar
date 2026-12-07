@@ -24,6 +24,10 @@ var selected_environment := Environments.KHARTOUM
 # Stage 7 audio, section "audio". Old saves load as sound ON, full volume.
 var muted := false
 var volume := 1.0
+# SOLVE (2026-12-07): camera, section "camera" (merged from the
+# redesign). Old saves load as the port's base zoom 1.0. Clamped to the
+# port's zoom range 0.55..1.8 (the redesign used 0.9..1.8).
+var camera_zoom := 1.0
 
 func load_from_disk() -> void:
 	var cfg := ConfigFile.new()
@@ -39,6 +43,7 @@ func load_from_disk() -> void:
 		selected_environment = Environments.KHARTOUM
 		muted = false
 		volume = 1.0
+		camera_zoom = 1.0
 		return
 	best_distance_m = float(cfg.get_value("progress", "best_distance_m", 0.0))
 	total_coins = int(cfg.get_value("progress", "total_coins", 0))
@@ -57,6 +62,7 @@ func load_from_disk() -> void:
 		selected_environment = Environments.KHARTOUM
 	muted = bool(cfg.get_value("audio", "muted", false))
 	volume = clampf(float(cfg.get_value("audio", "volume", 1.0)), 0.0, 1.0)
+	camera_zoom = clampf(float(cfg.get_value("camera", "zoom", 1.0)), 0.55, 1.8)
 	# Stage 6: while TEST_UNLOCK_ALL is on, a selected-but-unowned
 	# vehicle is legal (the unlock bypasses purchase) — do not reset it
 	# to the Hilux on load, or the unlock could never survive a restart.
@@ -76,4 +82,5 @@ func save_to_disk() -> void:
 	cfg.set_value("environment", "selected_environment", selected_environment)
 	cfg.set_value("audio", "muted", muted)
 	cfg.set_value("audio", "volume", volume)
+	cfg.set_value("camera", "zoom", camera_zoom)
 	cfg.save(SAVE_PATH)

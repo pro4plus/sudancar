@@ -52,13 +52,23 @@ var test_pause := false # FIXES2: --test-pause pauses at t=2 s, resumes, repeats
 var test_restart := false # FIXES2: --test-restart drives to ~100 m, calls restart_run() (the real button path), drives 3 s more and verifies distance + position really reset
 var test_restart_paused := false # FIXES2: --test-restart-paused drives to ~100 m, PAUSES, calls restart_run() while paused (the pause-overlay button path), resumes, and verifies the teleport stuck
 var test_finish := false # FIXES2: --test-finish drives with a huge tank to the finish line and verifies the finish screen fires
+var test_finish_mod := false # PORT-V2 (2026-12-07): --test-finish-mod is the same huge-tank finish run but with REALISTIC gas modulation — gas on while grounded, gas OFF while airborne (a real player easing off in the air instead of holding gas through every jump). The flip boost stays on (real play); with gas off in the air no air torque applies, so the truck drives the jumps without flipping. The modulation is applied every frame in _autotest_tick (see below).
+var test_finish_flip := false # PORT-V2 (2026-12-07): --test-finish-flip is the same huge-tank run but gas-HELD with the flip boost ON — what a player holding gas through every big jump experiences. Proves (or disproves) that the run reaches 3000 m instead of stalling at a big jump.
 var test_reverse := false # FIXES4: --test-reverse proves the «للخلف» control really drives backwards: reverse from a standstill, then forward briefly, then reverse again; logs the distance change and quits with PASS/FAIL
 var test_flip := false # FIXES6: --test-flip proves a full 360° flip on the big-air jump: teleports before the big jump, holds gas, logs unwrapped air rotation, screenshots upside-down mid-flip, reports flip/roof-crash/wheels-landing and quits
+var test_flip_mod := false # SOLVE (2026-12-07): --test-flip-mod is the flip test's teleport but with REALISTIC gas modulation (on while grounded, off in the air) — measures whether the truck survives the big jump and keeps driving past the pit, which is exactly what the finish run needs at every big jump. Reports PASS/FAIL at 25 s and quits.
+var test_flip_mod_smart := false # SOLVE (2026-12-07): --test-flip-mod-smart is the same probe but with SKILLED-PLAYER feathering: gas on the ground; in the air, gas only to lift a nose-down truck over an ORDINARY kicker (never over a big jump — that would trigger the flip boost), brake only to push down a severely nose-up truck. Models a real player levelling the truck instead of just easing off.
+var _jm_start_dist := 0.0 # SOLVE: dist (m) at the flip-mod teleport; PASS needs +200 m from here (pit exit + margin)
+var _jm_done := false # SOLVE: flip-mod verdict already printed
 var test_roofcrash := false # FIXES6: --test-roofcrash teleports the truck upside-down onto the road and verifies the roof-landing game over fires
 var _over_reason := "" # FIXES6: reason of the last run end ("flip"/"fuel"/"finish"), for the flip/roof-crash tests
 var _air_rot_acc := 0.0 # FIXES6: unwrapped chassis rotation (rad) accumulated during the current flight — the raw rotation wraps at +-PI, so integrating angular velocity is the only way to count flips
 var _air_rot_max := 0.0 # FIXES6: max |unwrapped rotation| in the current flight
 var _run_rot_max := 0.0 # FIXES6: max |unwrapped rotation| over the whole run
+var _takeoff_on_big := false # SOLVE (2026-12-07): the flight now in progress started over a big-air jump (latched at takeoff) — the flip test's MEASURED verdict only counts big-jump flights, not hill hops on the approach
+var _last_flight_air := 0.0 # SOLVE: duration (s) of the flight that just landed
+var _last_flight_rot := 0.0 # SOLVE: max |unwrapped rotation| (rad) of the flight that just landed
+var _last_flight_on_big := false # SOLVE: the flight that just landed started over a big-air jump
 var _flips := 0 # FIXES6: completed 360° rotations in the air this run
 var _flip_done_this_flight := false
 var _flip_phase := 0 # 0=not started, 1=driving to the big jump, 2=done
@@ -101,6 +111,7 @@ var dist_m := 0.0
 var speed_kmh := 0.0
 var fuel := 100.0 # set to fuel_max in _ready
 var flip_timer := 0.0
+var _inv_slow_timer := 0.0 # SOLVE (2026-12-07): inverted-and-wedged timer (see the detector below)
 var game_over := false
 var paused := false
 var _banked := false
@@ -169,18 +180,32 @@ func _ready() -> void:
 		or "--test-restart-paused" in OS.get_cmdline_args()
 	test_finish = "--test-finish" in OS.get_cmdline_user_args() \
 		or "--test-finish" in OS.get_cmdline_args()
+	test_finish_mod = "--test-finish-mod" in OS.get_cmdline_user_args() \
+		or "--test-finish-mod" in OS.get_cmdline_args()
+	test_finish_flip = "--test-finish-flip" in OS.get_cmdline_user_args() \
+		or "--test-finish-flip" in OS.get_cmdline_args()
 	test_reverse = "--test-reverse" in OS.get_cmdline_user_args() \
 		or "--test-reverse" in OS.get_cmdline_args()
 	test_flip = "--test-flip" in OS.get_cmdline_user_args() \
 		or "--test-flip" in OS.get_cmdline_args()
+	test_flip_mod = "--test-flip-mod" in OS.get_cmdline_user_args() \
+		or "--test-flip-mod" in OS.get_cmdline_args()
+	test_flip_mod_smart = "--test-flip-mod-smart" in OS.get_cmdline_user_args() \
+		or "--test-flip-mod-smart" in OS.get_cmdline_args()
 	test_roofcrash = "--test-roofcrash" in OS.get_cmdline_user_args() \
 		or "--test-roofcrash" in OS.get_cmdline_args()
 	if test_flip or test_roofcrash:
 		autotest = true # the flip / roof-crash tests drive (auto-gas) and quit on their own verdict
+	if test_flip_mod or test_flip_mod_smart:
+		autotest = true # SOLVE: the flip-mod probe drives (modulated gas) and quits on its own verdict
 	if test_reverse:
 		autotest = true # the reverse test drives (auto-gases between phases)
 	if test_finish:
 		autotest = true # FIXES4: the finish test needs the autotest tick — without it test_time never advances and the 300 s timeout can never fire, so a flip before the line hangs the run forever
+	if test_finish_mod:
+		autotest = true # PORT-V2: same tick need as --test-finish
+	if test_finish_flip:
+		autotest = true # PORT-V2: same tick need as --test-finish
 	if screenshot_pause:
 		screenshot = true # pause mode also auto-drives for a lively frame
 	if screenshot_late:
@@ -230,6 +255,16 @@ func _ready() -> void:
 		# (~3000 m at ~2.2/s would need ~4000 units on the stock tank).
 		fuel_max = 100000.0
 		fuel = fuel_max
+	if test_finish_mod:
+		# PORT-V2: same huge tank, but the flip boost stays ON (real
+		# play); the gas modulation (off in the air) is applied in
+		# _autotest_tick.
+		fuel_max = 100000.0
+		fuel = fuel_max
+	if test_finish_flip:
+		# PORT-V2: same huge tank, flip boost stays ON, gas held.
+		fuel_max = 100000.0
+		fuel = fuel_max
 
 	# Stage 6: the environment is the saved selection, unless the autotest
 	# flag overrides it (in-memory only — the save is never written here).
@@ -261,6 +296,10 @@ func _ready() -> void:
 	add_child(dust)
 	dust.setup(env_id == Environments.OMDURMAN)
 	camera = Camera2D.new()
+	# SOLVE (2026-12-07): the base zoom is the player's saved choice
+	# (HUD +/− buttons, wheel, keys, pinch; persisted in save.cfg —
+	# merged from the redesign, clamped to the port's 0.55..1.8 range).
+	_zoom_level = save.camera_zoom
 	# FIXES4 — lookahead 140 -> 180 px: the camera lerp lags behind an
 	# accelerating truck (~70 px of world lag at speed), so with the
 	# old 140 the chassis rendered at ~42% across while driving, just
@@ -268,7 +307,7 @@ func _ready() -> void:
 	# (~31% at a standstill) with ~19 m of road visible ahead. FIXES6:
 	# zoom 1.4 -> 1.3 (a touch further back). The HUD is a CanvasLayer
 	# and the garage has its own camera, so neither is affected.
-	camera.zoom = Vector2(1.3, 1.3) # FIXES6 (2026-12-06, user: "after the camera a little"): was 1.4 - a touch further back so a little more road is visible ahead; the truck is still big and clear
+	camera.zoom = Vector2.ONE * _zoom_level # FIXES6 (2026-12-06, user: "after the camera a little"): was 1.4 - a touch further back so a little more road is visible ahead; the truck is still big and clear
 	camera.global_position = Vector2(180, -145)
 	add_child(camera)
 	camera.make_current()
@@ -280,15 +319,22 @@ func _ready() -> void:
 	# big-air jump (feature k=5, centre ~8900 px / ~297 m) with a run-up,
 	# auto-gas on; the test watches the unwrapped air rotation and quits
 	# on its verdict (see _flip_test_tick).
-	if test_flip:
+	if test_flip or test_flip_mod or test_flip_mod_smart:
 		var ftx: float = _flip_x if _flip_x > 0.0 else 5000.0
 		vehicle.reset_to(Vector2(ftx, TerrainGenerator.ground_y(ftx) - vehicle.wheel_drop() - 5.0))
 		camera.global_position = Vector2(ftx + 180.0, TerrainGenerator.ground_y(ftx) - 145.0)
 		max_x = ftx
 		vehicle.auto_gas = true
-		_flip_phase = 1
-		print("[FLIP-TEST] teleported to x=%.0f (%.0fm) before the big jump, auto-gas on" % [
-			ftx, ftx * TerrainGenerator.METERS_PER_PX])
+		if test_flip:
+			_flip_phase = 1
+			print("[FLIP-TEST] teleported to x=%.0f (%.0fm) before the big jump, auto-gas on" % [
+				ftx, ftx * TerrainGenerator.METERS_PER_PX])
+		if test_flip_mod or test_flip_mod_smart:
+			# SOLVE: same teleport, but the probe modulates the gas
+			# (see _jump_mod_test_tick) instead of holding it.
+			_jm_start_dist = ftx * TerrainGenerator.METERS_PER_PX
+			print("[JUMP-MOD-TEST] teleported to x=%.0f (%.0fm) before the big jump, %s gas (PASS needs %.0fm)" % [
+				ftx, _jm_start_dist, "smart feathered" if test_flip_mod_smart else "modulated", _jm_start_dist + 200.0])
 	# FIXES6 — roof-crash test (--test-roofcrash): place the truck
 	# upside-down on the flat road (x=500, before any feature) and let
 	# the flip detector end the run; see _roofcrash_test_tick.
@@ -316,6 +362,7 @@ func _ready() -> void:
 	hud.restart_requested.connect(restart_run)
 	hud.pause_requested.connect(toggle_pause)
 	hud.resume_requested.connect(toggle_pause)
+	hud.zoom_requested.connect(_on_zoom_step)
 	hud.retry_requested.connect(restart_run)
 	hud.menu_requested.connect(go_to_menu)
 	if autotest:
@@ -447,8 +494,8 @@ func _process(delta: float) -> void:
 	if get_tree().paused:
 		return
 	if not game_over:
-		var lookahead: float = 150.0 + clampf(vehicle.chassis.linear_velocity.x * 0.15, -100.0, 110.0)
-		var target: Vector2 = vehicle.chassis.global_position + Vector2(lookahead, -65)
+		var look: float = clampf(vehicle.chassis.linear_velocity.x * 0.25, -150.0, 320.0)
+		var target: Vector2 = vehicle.chassis.global_position + Vector2(look + 120.0, -70.0)
 		camera.global_position = camera.global_position.lerp(
 			target, 1.0 - exp(-6.0 * delta))
 		# Stage 7: camera shake decays after a crash / hard landing.
@@ -466,7 +513,7 @@ func _process(delta: float) -> void:
 		collectibles.check_pickups(vehicle)
 		# FIXES4 — RPM for the HUD dial: idle ~0.22, rising with speed,
 		# a blip while the throttle (gas or reverse) is held at low speed.
-		var speed_frac: float = clampf(speed_kmh / 110.0, 0.0, 1.0)
+		var speed_frac: float = clampf(speed_kmh / 125.0, 0.0, 1.0)
 		var want_gas: bool = vehicle.gas or vehicle.auto_gas or vehicle.reverse \
 			or Input.is_key_pressed(KEY_RIGHT) or Input.is_key_pressed(KEY_UP)
 		var rpm_frac: float = clampf(0.22 + 0.78 * speed_frac \
@@ -486,6 +533,11 @@ func _process(delta: float) -> void:
 			if airborne:
 				if not _air_was:
 					_air_events += 1
+					# SOLVE: latch whether this flight started over a
+					# big-air jump (used by the flip test's MEASURED
+					# verdict — hill hops on the approach must not
+					# end the test before the truck reaches the jump).
+					_takeoff_on_big = TerrainGenerator.is_big_jump(vehicle.chassis.global_position.x)
 					# FIXES6: flip-test diagnostics — log the takeoff
 					# state (speed + pitch + velocity) so the 81 vs 83
 					# flight difference can be traced to the launch.
@@ -503,6 +555,13 @@ func _process(delta: float) -> void:
 				if test_flip and _air_cur > 0.4:
 					print("[FLIP-TEST] flight landed: air=%.2fs rot_max=%.0fdeg rot_end=%.0fdeg dist=%.1fm speed=%.0fkm/h" % [
 						_air_cur, rad_to_deg(_air_rot_max), rad_to_deg(_air_rot_acc), dist_m, speed_kmh])
+				# SOLVE: remember the flight that just landed (the
+				# flip test's MEASURED verdict uses this flight's own
+				# numbers, not the run maxima).
+				if _air_cur > 0.05:
+					_last_flight_air = _air_cur
+					_last_flight_rot = _air_rot_max
+					_last_flight_on_big = _takeoff_on_big
 				_air_cur = 0.0
 			_air_was = airborne
 		if airborne:
@@ -561,8 +620,32 @@ func _process(delta: float) -> void:
 			flip_timer += delta
 		else:
 			flip_timer = 0.0
-		hud.set_flip_visible(flip_timer > 0.3 and not game_over)
+		hud.set_flip_visible((flip_timer > 0.3 or _inv_slow_timer > 0.3) and not game_over)
 		if flip_timer > 2.0:
+			_end_run("flip")
+		# SOLVE (2026-12-07): inverted-and-wedged detector. The 2 s
+		# rule above misses a truck that rolls/flips slowly into a pit
+		# and settles inverted: it rocks, so up.y dips below 0.3 and
+		# flip_timer keeps resetting, and the run sat until the 300 s
+		# timeout (measured: rot 174.8 deg, 4 km/h, wedged, no game
+		# over). A truck past 120 deg that is slow and touching the
+		# ground for a sustained 0.75 s is wedged, not flipping: a
+		# real mid-flip is fully airborne (no contact at all), so the
+		# contact gate can never false-trigger on one, and the timer
+		# only resets when the truck is clearly upright, fast, or
+		# airborne — rocking in the 60-120 deg grey zone holds it
+		# instead of resetting it.
+		var rot_n: float = wrapf(vehicle.chassis.rotation, -PI, PI)
+		var inv: bool = absf(rot_n) > deg_to_rad(120.0)
+		var _any_contact: bool = vehicle.chassis.get_contact_count() > 0 \
+			or vehicle.rear_wheel.get_contact_count() > 0 \
+			or vehicle.front_wheel.get_contact_count() > 0
+		if inv and _any_contact and speed_kmh < 10.0:
+			_inv_slow_timer += delta
+		elif absf(rot_n) < deg_to_rad(60.0) or speed_kmh > 15.0 or not _any_contact:
+			_inv_slow_timer = 0.0
+		# else: grey zone (60-120 deg, slow, grounded) — hold the timer.
+		if _inv_slow_timer > 0.75 and not game_over:
 			_end_run("flip")
 		elif fuel <= 0.0 and speed_kmh < 3.0:
 			_end_run("fuel")
@@ -678,6 +761,7 @@ func restart_run() -> void:
 	vehicle.reset_to(_spawn_pos())
 	vehicle.engine_disabled = false
 	flip_timer = 0.0
+	_inv_slow_timer = 0.0
 	game_over = false
 	_banked = false
 	fuel = fuel_max
@@ -873,21 +957,33 @@ func _autotest_tick(delta: float) -> void:
 		await get_tree().create_timer(0.5).timeout
 		get_tree().quit()
 		return
-	if test_finish and _finish_fired:
+	if test_finish_mod and not game_over:
+		# PORT-V2: realistic gas modulation — gas on while grounded,
+		# gas OFF while airborne (a real player easing off in the air).
+		# Applied here every autotest tick; the vehicle reads auto_gas
+		# on the next physics frame. With gas off in the air no air
+		# torque applies, so the truck drives the jumps without flipping.
+		var _mod_airborne: bool = vehicle.rear_wheel.get_contact_count() == 0 \
+			and vehicle.front_wheel.get_contact_count() == 0
+		vehicle.auto_gas = not _mod_airborne
+	if (test_finish or test_finish_mod or test_finish_flip) and _finish_fired:
 		# The finish screen is up: wait a beat so it renders, screenshot
 		# it, then quit (no banking — this is a test drive).
 		_finish_fired = false
 		_finish_check_at = test_time + 1.0
-	if test_finish and _finish_check_at > 0.0 and test_time >= _finish_check_at:
+	if (test_finish or test_finish_mod or test_finish_flip) and _finish_check_at > 0.0 and test_time >= _finish_check_at:
 		_finish_check_at = 0.0
 		_take_screenshot("/tmp/mishwar-finish-screen.png")
 		return
-	if test_finish and test_time >= 300.0 and not _finish_fired:
+	if (test_finish or test_finish_mod or test_finish_flip) and test_time >= 300.0 and not _finish_fired:
 		print("[FINISH-TEST] FAIL — finish line not reached in 300 s (dist=%.1fm)" % dist_m)
 		get_tree().quit()
 		return
 	if test_reverse:
 		_reverse_test_tick()
+		return
+	if test_flip_mod or test_flip_mod_smart:
+		_jump_mod_test_tick()
 		return
 	if test_flip:
 		_flip_test_tick()
@@ -908,7 +1004,8 @@ func _autotest_tick(delta: float) -> void:
 	# and quit on their own — the plain 8 s finish must not cut them off.
 	if test_time >= 8.0 and not _autotest_done and not screenshot and drive_to_m <= 0.0 \
 		and not test_pause and not test_restart and not test_restart_paused and not test_finish \
-		and not test_reverse and not test_flip and not test_roofcrash:
+		and not test_finish_mod and not test_finish_flip \
+		and not test_reverse and not test_flip and not test_flip_mod and not test_flip_mod_smart and not test_roofcrash:
 		_autotest_done = true
 		_finish_autotest()
 
@@ -953,6 +1050,59 @@ func _reverse_test_tick() -> void:
 		print("[REVERSE-TEST] %s — standstill dx=%.2fm (need < -2m), rolling dx=%.2fm (need < -0.5m)" % [
 			"PASS — brake pedal reverses the vehicle (standstill + from a roll)" if (ok1 and ok2) else "FAIL — brake pedal did not reverse the vehicle",
 			_rev_dx1, dx2])
+		audio.release_streams()
+		await get_tree().create_timer(0.5).timeout
+		get_tree().quit()
+
+# SOLVE (2026-12-07): jump-mod probe (--test-flip-mod). Same teleport
+# as the flip test, but the gas is modulated like a real player (on
+# while grounded, off in the air). PASS: the truck clears the big
+# jump's pit and is still driving 200 m past the teleport point at
+# 25 s. FAIL: the run ends (flip/fuel) or it has not cleared the pit
+# by then. This is the per-jump version of what the finish run must
+# do at every big jump.
+func _jump_mod_test_tick() -> void:
+	if _jm_done:
+		return
+	var _jm_air: bool = vehicle.rear_wheel.get_contact_count() == 0 \
+		and vehicle.front_wheel.get_contact_count() == 0
+	if test_flip_mod_smart:
+		# SOLVE: skilled-player feathering. Gas on the ground; in the
+		# air, gas only to lift a nose-down truck over an ORDINARY
+		# kicker (never over a big jump — the latched _takeoff_on_big
+		# is the same flag the controller's flip boost uses, so the
+		# two can never disagree). Brake only to push down a severely
+		# nose-up truck. Otherwise gas off in the air (pure mod).
+		var rot_deg: float = rad_to_deg(vehicle.chassis.rotation)
+		if not _jm_air:
+			vehicle.auto_gas = true
+			vehicle.set_brake(false)
+		elif rot_deg > 15.0 and rot_deg < 120.0 and not _takeoff_on_big:
+			vehicle.auto_gas = true
+			vehicle.set_brake(false)
+		elif rot_deg < -50.0 and rot_deg > -120.0:
+			vehicle.auto_gas = false
+			vehicle.set_brake(true)
+		else:
+			vehicle.auto_gas = false
+			vehicle.set_brake(false)
+	else:
+		vehicle.auto_gas = not _jm_air
+	if game_over:
+		_jm_done = true
+		print("[JUMP-MOD-TEST] FAIL — run ended reason=%s dist=%.1fm (start %.1fm) max_rot=%.0fdeg max_air=%.2fs t=%.1fs" % [
+			_over_reason, dist_m, _jm_start_dist, rad_to_deg(_run_rot_max), _air_max, test_time])
+		audio.release_streams()
+		await get_tree().create_timer(0.5).timeout
+		get_tree().quit()
+		return
+	if test_time >= 25.0:
+		_jm_done = true
+		var cleared: bool = dist_m >= _jm_start_dist + 200.0
+		print("[JUMP-MOD-TEST] %s — dist=%.1fm (start %.1fm, need %.0fm) speed=%.0fkm/h rot=%.1fdeg max_rot=%.0fdeg max_air=%.2fs flips=%d" % [
+			"PASS — cleared the big jump and kept driving" if cleared else "FAIL — did not clear the pit in 25 s",
+			dist_m, _jm_start_dist, _jm_start_dist + 200.0, speed_kmh,
+			rad_to_deg(vehicle.chassis.rotation), rad_to_deg(_run_rot_max), _air_max, _flips])
 		audio.release_streams()
 		await get_tree().create_timer(0.5).timeout
 		get_tree().quit()
@@ -1008,18 +1158,26 @@ func _flip_test_tick() -> void:
 			# above reports it). Do not quit yet.
 			print("[FLIP-TEST] roof landing after flip (up.y=%.2f) — waiting for the flip game over" % up_now.y)
 			_flip_phase = 3 # wait for game over; the 15 s timeout still applies
-	if _flip_phase == 1 and _air_max > 0.6 and not _air_was and test_time > 3.0:
+	if _flip_phase == 1 and _last_flight_on_big and _last_flight_air > 0.6 and not _air_was and test_time > 3.0:
 		# First real big-jump flight has landed without a flip:
 		# report the measurement and stop (fast iteration for tuning;
-		# the full 30 s run is only needed once the flip works).
+		# the full 15 s run is only needed once the flip works).
+		# SOLVE: gated on _last_flight_on_big — hill hops on the
+		# approach (port flights run 0.6-1.6 s) must not end the test
+		# before the truck reaches the jump.
 		_flip_phase = 2
 		print("[FLIP-TEST] MEASURED — first big flight: air=%.2fs rot=%.0fdeg (need 360deg) dist=%.1fm t=%.1fs" % [
-			_air_max, rad_to_deg(_run_rot_max), dist_m, test_time])
+			_last_flight_air, rad_to_deg(_last_flight_rot), dist_m, test_time])
 		audio.release_streams()
 		await get_tree().create_timer(0.5).timeout
 		get_tree().quit()
 		return
-	if test_time >= 15.0 and _flip_phase == 1:
+	# SOLVE (2026-12-07): the timeout was 15.0 s, but the rosa's k=11
+	# big-jump flight alone is 6.44 s and the approach is ~8.7 s, so
+	# the test timed out 0.1 s before the landing even though the flip
+	# had completed (403 deg, flips=1). 20 s lets the test see the
+	# landing; a genuinely stuck run still quits.
+	if test_time >= 20.0 and _flip_phase == 1:
 		_flip_phase = 2
 		print("[FLIP-TEST] FAIL — no flip in 15 s (flips=%d max_rot=%.0fdeg max_air=%.2fs air_events=%d dist=%.1fm)" % [
 			_flips, rad_to_deg(_run_rot_max), _air_max, _air_events, dist_m])
@@ -1199,3 +1357,36 @@ func _finish_autotest() -> void:
 	audio.release_streams()
 	await get_tree().create_timer(0.5).timeout
 	get_tree().quit()
+
+# ---- Camera zoom control (closer / farther) ----
+# Mouse wheel, + / - keys, trackpad pinch, and the two HUD buttons.
+const ZOOM_MIN := 0.55
+const ZOOM_MAX := 1.8
+var _zoom_level := 1.0
+
+func set_camera_zoom(z: float) -> void:
+	_zoom_level = clampf(z, ZOOM_MIN, ZOOM_MAX)
+	if camera != null:
+		camera.zoom = Vector2.ONE * _zoom_level
+	# SOLVE: persist the choice at once so it survives a restart (and
+	# a phone reboot) — merged from the redesign.
+	if save != null:
+		save.camera_zoom = _zoom_level
+		save.save_to_disk()
+
+func _on_zoom_step(step: int) -> void:
+	set_camera_zoom(_zoom_level * (1.18 if step > 0 else 1.0 / 1.18))
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventMouseButton and event.pressed:
+		if event.button_index == MOUSE_BUTTON_WHEEL_UP:
+			_on_zoom_step(1)
+		elif event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
+			_on_zoom_step(-1)
+	elif event is InputEventKey and event.pressed and not event.echo:
+		if event.keycode in [KEY_EQUAL, KEY_PLUS, KEY_KP_ADD]:
+			_on_zoom_step(1)
+		elif event.keycode in [KEY_MINUS, KEY_KP_SUBTRACT]:
+			_on_zoom_step(-1)
+	elif event is InputEventMagnifyGesture:
+		set_camera_zoom(_zoom_level * event.factor)

@@ -16,6 +16,7 @@ signal restart_requested
 signal pause_requested
 signal resume_requested
 signal retry_requested
+signal zoom_requested(step: int) # +1 closer, -1 farther
 signal menu_requested
 
 # FIXES4 — a metal pedal: a Button whose whole face is drawn in code
@@ -370,6 +371,22 @@ func _build() -> void:
 	restart_btn.add_theme_font_size_override("font_size", 28)
 	restart_btn.pressed.connect(func() -> void: restart_requested.emit())
 	add_child(restart_btn)
+
+	# Camera zoom: closer (+) and farther (-), under pause / restart.
+	var zoom_in_btn := _make_button("+")
+	zoom_in_btn.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	zoom_in_btn.position = Vector2(-150, 76)
+	zoom_in_btn.size = Vector2(134, 56)
+	zoom_in_btn.add_theme_font_size_override("font_size", 34)
+	zoom_in_btn.pressed.connect(func() -> void: zoom_requested.emit(1))
+	add_child(zoom_in_btn)
+	var zoom_out_btn := _make_button("−")
+	zoom_out_btn.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	zoom_out_btn.position = Vector2(-296, 76)
+	zoom_out_btn.size = Vector2(134, 56)
+	zoom_out_btn.add_theme_font_size_override("font_size", 34)
+	zoom_out_btn.pressed.connect(func() -> void: zoom_requested.emit(-1))
+	add_child(zoom_out_btn)
 
 	# Stage 6: no Latin "R" — no Latin letter is in Noto Sans Arabic, so
 	# the "R" rendered as a tofu box on the phone.

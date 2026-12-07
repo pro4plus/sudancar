@@ -107,53 +107,108 @@ func _make_label(text: String, size: int, bold: bool) -> Label:
 	return l
 
 func _build_ui() -> void:
-	# FIXES4 — redesigned menu (the old one scattered Play / الكراج /
-	# environment / stats / mute across the screen and the buttons
-	# fought the street scene behind them). One clear hierarchy now:
-	# (1) a big title on a dark band across the top, readable over any
-	# background; (2) ONE card on the right with everything the player
-	# needs, top to bottom: Play (big, green, primary), الكراج
-	# (secondary), environment choice (two buttons side by side),
-	# stats, mute. The parked truck stays unobstructed on the left.
-	# Identity/colours unchanged (blue sky, Sudanese street, same
-	# green primary as before).
+	# REDESIGN (2026-12-06, ui-main-menu.jpg): the reference menu puts
+	# the stats across the TOP (coins pill, best-distance pill, sound
+	# button), a big green «العب» bottom-LEFT, and a card bottom-RIGHT
+	# with the current environment + vehicle and the «اختر البيئة» /
+	# «الكراج» buttons. The old single card on the right (Play +
+	# garage + inline environment buttons + stats + mute, all stacked)
+	# is gone. The parked truck stays unobstructed in the centre-left,
+	# and the title stays on its dark band at the top.
 	var ui := CanvasLayer.new()
 	add_child(ui)
+
+	# --- Top bar: coins pill (left), best distance (centre), sound (right). ---
+	var coins_pill := PanelContainer.new()
+	coins_pill.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	coins_pill.position = Vector2(24, 14)
+	coins_pill.size = Vector2(240, 56)
+	coins_pill.add_theme_stylebox_override("panel", _pill_style())
+	ui.add_child(coins_pill)
+	var coins_row := HBoxContainer.new()
+	coins_row.add_theme_constant_override("separation", 8)
+	coins_row.set_anchors_preset(Control.PRESET_FULL_RECT)
+	coins_pill.add_child(coins_row)
+	if ResourceLoader.exists("res://collectibles/coins/coin.png"):
+		var coin_tex := load("res://collectibles/coins/coin.png") as Texture2D
+		var coin_icon := TextureRect.new()
+		coin_icon.texture = coin_tex
+		coin_icon.custom_minimum_size = Vector2(40, 40)
+		coin_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		coin_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		coins_row.add_child(coin_icon)
+	var coins_label := _make_label("%d" % save.total_coins, 28, true)
+	coins_label.add_theme_color_override("font_color", Color(1.0, 0.85, 0.30))
+	coins_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	coins_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	coins_row.add_child(coins_label)
+
+	var best_pill := PanelContainer.new()
+	best_pill.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	best_pill.position = Vector2(-180, 14)
+	best_pill.size = Vector2(360, 56)
+	best_pill.add_theme_stylebox_override("panel", _pill_style())
+	ui.add_child(best_pill)
+	var best_label := _make_label("أفضل مسافة: %d م" % int(save.best_distance_m), 26, true)
+	best_label.set_anchors_preset(Control.PRESET_FULL_RECT)
+	best_pill.add_child(best_label)
+
+	_mute_btn = Button.new()
+	_mute_btn.focus_mode = Control.FOCUS_NONE
+	_mute_btn.add_theme_font_override("font", load("res://assets/fonts/NotoSansArabic-Bold.ttf"))
+	_mute_btn.add_theme_font_size_override("font_size", 24)
+	_apply_opaque_style(_mute_btn, Color(0.13, 0.16, 0.24))
+	_mute_btn.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	_mute_btn.position = Vector2(-224, 14)
+	_mute_btn.size = Vector2(200, 56)
+	_mute_btn.pressed.connect(func() -> void: audio.toggle_muted())
+	audio.bind_click(_mute_btn)
+	ui.add_child(_mute_btn)
+	_refresh_mute_button()
 
 	# Dark band behind the title + subtitle so they read over the sky
 	# and the shop signs, without hiding the street below.
 	var band := ColorRect.new()
 	band.set_anchors_preset(Control.PRESET_CENTER_TOP)
-	band.position = Vector2(-640, 16)
-	band.size = Vector2(1280, 190)
+	band.position = Vector2(-640, 92)
+	band.size = Vector2(1280, 150)
 	band.color = Color(0.05, 0.08, 0.12, 0.45)
 	ui.add_child(band)
 
 	var title := _make_label("مشوار السودان", 64, true)
 	title.set_anchors_preset(Control.PRESET_CENTER_TOP)
-	title.position = Vector2(-400, 36)
+	title.position = Vector2(-400, 104)
 	title.size = Vector2(800, 90)
 	ui.add_child(title)
 
 	var subtitle := _make_label("لعبة قيادة سودانية", 28, false)
 	subtitle.set_anchors_preset(Control.PRESET_CENTER_TOP)
-	subtitle.position = Vector2(-400, 132)
+	subtitle.position = Vector2(-400, 196)
 	subtitle.size = Vector2(800, 44)
 	ui.add_child(subtitle)
 
-	# The card: one opaque panel holding every action, right side.
-	# FIXES4b: absolute TOP_LEFT geometry (the TOP_RIGHT-anchored
-	# version grew past its set height to its content's minimum size
-	# and ran off the bottom of the 720 px screen, cutting off the
-	# vehicle line and the mute button). FIXES4-VERIFY: it STILL
-	# overflowed (the content measured ~553 px against the 496 px
-	# panel), so the buttons/labels below were shrunk until the
-	# content fits (~420 px of 496 px) — verified by the menu
-	# screenshot, mute button and credit line both visible.
+	# --- Bottom-left: big green Play. ---
+	var play_btn := Button.new()
+	play_btn.text = "العب"
+	play_btn.focus_mode = Control.FOCUS_NONE
+	play_btn.add_theme_font_override("font", load("res://assets/fonts/NotoSansArabic-Bold.ttf"))
+	play_btn.add_theme_font_size_override("font_size", 44)
+	_apply_opaque_style(play_btn, Color(0.10, 0.42, 0.22))
+	play_btn.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+	play_btn.position = Vector2(40, -130)
+	play_btn.size = Vector2(360, 96)
+	play_btn.pressed.connect(_on_play_pressed)
+	audio.bind_click(play_btn)
+	ui.add_child(play_btn)
+
+	# --- Bottom-right: current environment + vehicle card. ---
 	var card := PanelContainer.new()
-	card.set_anchors_preset(Control.PRESET_TOP_LEFT)
-	card.position = Vector2(720, 208)
-	card.size = Vector2(540, 496)
+	card.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	# REDESIGN: 240 px tall (was 226) — Arabic line metrics (~1.9x pt)
+	# made the two 24 pt labels + two 52 px buttons + margins measure
+	# ~234 px, so the «الكراج» button stuck out 8 px past the card.
+	card.position = Vector2(-500, -274)
+	card.size = Vector2(460, 240)
 	var card_style := StyleBoxFlat.new()
 	card_style.bg_color = Color(0.07, 0.08, 0.11, 0.96)
 	card_style.corner_radius_top_left = 16
@@ -165,104 +220,46 @@ func _build_ui() -> void:
 	card.add_theme_stylebox_override("panel", card_style)
 	ui.add_child(card)
 	var margin := MarginContainer.new()
-	margin.add_theme_constant_override("margin_left", 24)
-	margin.add_theme_constant_override("margin_right", 24)
+	margin.add_theme_constant_override("margin_left", 20)
+	margin.add_theme_constant_override("margin_right", 20)
 	margin.add_theme_constant_override("margin_top", 10)
 	margin.add_theme_constant_override("margin_bottom", 10)
 	card.add_child(margin)
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 6)
 	margin.add_child(box)
-
-	# Primary action: one big green Play button, full card width.
-	var play_btn := Button.new()
-	play_btn.text = "العب"
-	play_btn.focus_mode = Control.FOCUS_NONE
-	play_btn.add_theme_font_override("font", load("res://assets/fonts/NotoSansArabic-Bold.ttf"))
-	play_btn.add_theme_font_size_override("font_size", 40)
-	_apply_opaque_style(play_btn, Color(0.12, 0.52, 0.29))
-	play_btn.custom_minimum_size = Vector2(0, 64)
-	play_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	play_btn.pressed.connect(_on_play_pressed)
-	audio.bind_click(play_btn)
-	box.add_child(play_btn)
-
-	# Secondary action: garage, full width, dark.
+	var env_label := _make_label("البيئة: %s" % Environments.name_for(save.selected_environment), 24, true)
+	env_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	box.add_child(env_label)
+	var vehicle_label := _make_label("المركبة: %s" % Vehicles.name_for(save.selected_vehicle), 24, false)
+	vehicle_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	box.add_child(vehicle_label)
+	var env_btn := Button.new()
+	env_btn.text = "اختر البيئة"
+	env_btn.focus_mode = Control.FOCUS_NONE
+	env_btn.add_theme_font_override("font", load("res://assets/fonts/NotoSansArabic-Bold.ttf"))
+	env_btn.add_theme_font_size_override("font_size", 28)
+	_apply_opaque_style(env_btn, Color(0.13, 0.16, 0.24))
+	env_btn.custom_minimum_size = Vector2(0, 52)
+	env_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	env_btn.pressed.connect(_on_env_select_pressed)
+	audio.bind_click(env_btn)
+	box.add_child(env_btn)
 	var garage_btn := Button.new()
 	garage_btn.text = "الكراج"
 	garage_btn.focus_mode = Control.FOCUS_NONE
 	garage_btn.add_theme_font_override("font", load("res://assets/fonts/NotoSansArabic-Bold.ttf"))
-	garage_btn.add_theme_font_size_override("font_size", 32)
-	_apply_opaque_style(garage_btn, Color(0.15, 0.24, 0.29))
+	garage_btn.add_theme_font_size_override("font_size", 28)
+	_apply_opaque_style(garage_btn, Color(0.13, 0.16, 0.24))
 	garage_btn.custom_minimum_size = Vector2(0, 52)
 	garage_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	garage_btn.pressed.connect(_on_garage_pressed)
 	audio.bind_click(garage_btn)
 	box.add_child(garage_btn)
 
-	# Environment choice: label + the two environments side by side.
-	# The selected one is green and disabled (greyed = active); tapping
-	# the other saves the choice and reloads the menu so the background
-	# rebuilds with the new environment.
-	var env_label := _make_label("اختر البيئة:", 22, true)
-	box.add_child(env_label)
-	var env_row := HBoxContainer.new()
-	env_row.add_theme_constant_override("separation", 12)
-	box.add_child(env_row)
-	for i in range(Environments.IDS.size()):
-		var env_id: String = Environments.IDS[i]
-		var env_btn := Button.new()
-		env_btn.text = Environments.name_for(env_id)
-		env_btn.focus_mode = Control.FOCUS_NONE
-		env_btn.add_theme_font_override("font", load("res://assets/fonts/NotoSansArabic-Bold.ttf"))
-		env_btn.add_theme_font_size_override("font_size", 24)
-		env_btn.custom_minimum_size = Vector2(0, 48)
-		env_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		env_btn.disabled = env_id == save.selected_environment
-		var ebox := StyleBoxFlat.new()
-		ebox.bg_color = Color(0.12, 0.52, 0.29) if env_id == save.selected_environment else Color(0.15, 0.24, 0.29)
-		ebox.corner_radius_top_left = 14
-		ebox.corner_radius_top_right = 14
-		ebox.corner_radius_bottom_left = 14
-		ebox.corner_radius_bottom_right = 14
-		ebox.border_color = Color(1, 1, 1, 0.35)
-		ebox.set_border_width_all(2)
-		env_btn.add_theme_stylebox_override("normal", ebox)
-		env_btn.add_theme_stylebox_override("hover", ebox)
-		env_btn.add_theme_stylebox_override("pressed", ebox)
-		env_btn.add_theme_stylebox_override("disabled", ebox)
-		env_btn.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
-		env_btn.pressed.connect(_on_env_button.bind(env_id))
-		audio.bind_click(env_btn)
-		env_row.add_child(env_btn)
-
-	var sep := HSeparator.new()
-	box.add_child(sep)
-
-	# Stats, three centred lines at the bottom of the card.
-	var best := _make_label("أفضل مسافة: %d م" % int(save.best_distance_m), 20, true)
-	box.add_child(best)
-	var coins := _make_label("مجموع العملات: %d" % save.total_coins, 20, false)
-	box.add_child(coins)
-	var vehicle_label := _make_label("المركبة: %s" % Vehicles.name_for(save.selected_vehicle), 18, false)
-	box.add_child(vehicle_label)
-
-	# Mute toggle, full width at the bottom of the card.
-	_mute_btn = Button.new()
-	_mute_btn.focus_mode = Control.FOCUS_NONE
-	_mute_btn.add_theme_font_override("font", load("res://assets/fonts/NotoSansArabic-Bold.ttf"))
-	_mute_btn.add_theme_font_size_override("font_size", 24)
-	_apply_opaque_style(_mute_btn, Color(0.15, 0.24, 0.29))
-	_mute_btn.custom_minimum_size = Vector2(0, 44)
-	_mute_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_mute_btn.pressed.connect(func() -> void: audio.toggle_muted())
-	audio.bind_click(_mute_btn)
-	box.add_child(_mute_btn)
 	# FIXES4 — CC-BY credit for the engine loops (vinish.dev, CC BY 4.0):
 	# a small line at the bottom-LEFT of the screen so the licence
 	# attribution is visible in the game, not only in the source.
-	# It was inside the card first, but the card is exactly full at
-	# 720 px — the line spilled below the fold (FIXES4-VERIFY).
 	# Latin-only: mixing Arabic + a URL in one label garbled the
 	# Latin glyphs (bidi) and clipped the line at the left edge.
 	# FIXES4-VERIFY: the Latin-only line was STILL garbled — the
@@ -279,7 +276,31 @@ func _build_ui() -> void:
 	credit.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	credit.add_theme_color_override("font_color", Color(1, 1, 1, 0.75))
 	ui.add_child(credit)
-	_refresh_mute_button()
+
+	# V1.1 — visible build label so the installed version is identifiable
+	# on the phone (Settings shows 1.1; this label shows it in-game).
+	# Latin text, so drop the Arabic-subset font override and use the
+	# engine default font (same as the credit line above).
+	var version_label := _make_label("v1.1", 16, true)
+	version_label.remove_theme_font_override("font")
+	version_label.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+	version_label.position = Vector2(24, -56)
+	version_label.size = Vector2(120, 22)
+	version_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	version_label.add_theme_color_override("font_color", Color(1, 1, 1, 0.6))
+	ui.add_child(version_label)
+
+# REDESIGN: shared dark pill style for the top-bar stats.
+func _pill_style() -> StyleBoxFlat:
+	var box := StyleBoxFlat.new()
+	box.bg_color = Color(0.07, 0.08, 0.11, 0.90)
+	box.corner_radius_top_left = 12
+	box.corner_radius_top_right = 12
+	box.corner_radius_bottom_left = 12
+	box.corner_radius_bottom_right = 12
+	box.border_color = Color(1, 1, 1, 0.30)
+	box.set_border_width_all(2)
+	return box
 
 func _on_play_pressed() -> void:
 	await get_tree().create_timer(0.12).timeout
@@ -289,15 +310,11 @@ func _on_garage_pressed() -> void:
 	await get_tree().create_timer(0.12).timeout
 	get_tree().change_scene_to_file("res://scenes/garage/garage.tscn")
 
-func _on_env_button(env_id: String) -> void:
-	if env_id == save.selected_environment or not Environments.is_valid(env_id):
-		return
-	save.selected_environment = env_id
-	save.save_to_disk()
-	print("[ENV] selected environment=%s (%s) — reloading menu" % [
-		env_id, Environments.name_for(env_id)])
+# REDESIGN: «اختر البيئة» opens the environment selection screen
+# (the inline two-button choice is gone with the old card).
+func _on_env_select_pressed() -> void:
 	await get_tree().create_timer(0.12).timeout
-	get_tree().change_scene_to_file("res://scenes/menu/main_menu.tscn")
+	get_tree().change_scene_to_file("res://scenes/menu/environment_select.tscn")
 
 func _process(delta: float) -> void:
 	if _shot_timer > 0.0:

@@ -1,65 +1,96 @@
-# Vehicle: RigidBody2D chassis + two RigidBody2D wheels.
-# Suspension is applied manually as spring-damper forces (see
-# _apply_suspension): Godot's GrooveJoint2D locks the wheel's rotation
-# relative to the chassis, so the undriven wheel skids instead of rolling;
-# DampedSpringJoint2D's rest_length semantics jack the chassis up.
-# Manual forces give full, predictable control of both axes.
-# Stage 5: the vehicle is fully data-driven — set vehicle_id BEFORE
-# add_child() and everything (sprites, pivots, masses, torque, suspension,
-# collision rects) comes from that vehicle's config file. No hard-coded
-# Hilux numbers remain in this file.
+# Vehicle: RigidBody2D chassis + two RigidBody2D wheels, rebuilt to reproduce
+# the feel of the browser prototype (mishwar-feel.html), which uses Box2D
+# (planck.js) with a real WheelJoint per wheel.
+#
+# Godot 2D physics has no WheelJoint, so it is re-created here by hand:
+#   - vertical spring-damper along the chassis' up axis  (WheelJoint spring)
+#   - velocity-level impulse that keeps the wheel on that axis (prismatic part)
+#   - velocity-level one-sided impulses for the travel limits
+#   - rear-wheel motor: torque = clamp(I * (target - w) / dt, +-max)  (Box2D
+#     motor), with the equal and opposite reaction on the chassis
+# All tuning numbers below are in METERS / KG / SECONDS (the prototype's
+# units). They are converted to Godot pixels with TerrainGenerator.PX_PER_M.
+#
+# Public API used by main.gd / garage.gd / menu / test track is unchanged:
+# vehicle_id, cfg, gas, brake, reverse, auto_gas, engine_disabled,
+# chassis, rear_wheel, front_wheel, set_gas, set_brake, apply_upgrades,
+# reset_to, wheel_drop, debug_physics_frames, static disable_flip_boost.
 class_name VehicleController
 extends Node2D
 
+# ------------------------------------------------------------------
+# TUNING — same values as the prototype's sliders (hilux reference).
+# ------------------------------------------------------------------
+const T_CHASSIS_KG := 3.2
+const T_WHEEL_KG := 0.67
+const T_TORQUE := 26.0          # N*m  rear motor max torque
+const T_TOP_SPEED_MS := 21.84   # m/s  (52 rad/s * 0.42 m wheel)
+const T_ACCEL := 70.0           # rad/s^2  engine spin-up rate
+const T_BRAKE_TORQUE := 40.0    # N*m  both wheels
+const T_COAST_TORQUE := 0.8     # N*m  engine drag when no pedal
+const T_AIR_TORQUE := 26.0      # N*m  chassis torque in the air
+# SOLVE (2026-12-07): flip governor, ported from the redesign's proven
+# system (FIXES6/redesign: gated boost + PD levelling at 340 deg) and
+# rescaled to the port's units. The plain prototype torque gives only
+# ~1.15 rad/s^2 on the Hilux — a 2 s flight rotates ~130 deg, never a
+# flip (measured 0/18), and the three Hiluxes that reach ~180 deg land
+# on their roofs. The boost ramps from NORMAL at the gate to PEAK at
+# 1.00 s of air; the PD settles the truck at exactly one full flip.
+# PD gains are inertia-proportional (old controller: KP/I=31.5,
+# KD/I=2.0, MAX/I=59) so all nine vehicles keep their relative tuning.
+const AIR_BOOST_AFTER := 0.10    # gate on ordinary kickers (s)
+const AIR_BOOST_AFTER_BIG := 0.30 # gate on big-air jumps (s)
+const AIR_BOOST_RAMP_END := 0.60 # ramp ends: full PEAK from here (s) — SOLVE: was 1.00, then 0.70; rosa (357 deg), hilux83 k=11 (348 deg) and lorry k=11 (353 deg) all fall just short of 360 deg, so the peak must arrive a touch sooner. Re-verify the Hiluxes' overshoot after this change.
+const NORMAL_BOOST_MULT := 2.0   # boost on ordinary kickers / capped big jumps — SOLVE: the 2x on ORDINARY kickers over-rotates in the port (max_air_rot 89 deg vs 65 deg baseline — the torque cuts at 35 deg but momentum coasts the truck to near-vertical). Ordinary kickers now get base torque only (see ORDINARY_BOOST_MULT); 2x is kept as the big-jump ramp start.
+const ORDINARY_BOOST_MULT := 1.0 # boost on ordinary kickers (base torque only) — SOLVE (2026-12-07): port flights are long (1.3-3.5 s), so 2x spins the truck up to the 35 deg cap with so much momentum it coasts to ~89 deg on a street hop. Base torque keeps street hops near the baseline 65 deg; flips only happen on big jumps (ramp to PEAK).
+const AIR_BOOST_PEAK := 17.0     # peak flip-torque multiplier (tune) — SOLVE: was 16, then 18. 18 fixed rosa k=5 (359 -> 360 deg) but regressed hilux k=5 (388 -> 349 deg); 17 is the compromise — re-measure the four affected cells.
+const AIR_MAX_W := 10.0          # rad/s spin cap (prototype units; /td in-game)
+const FLIP_LEVEL_AT := 6.196     # 355 deg — PD levelling engages past here. SOLVE (2026-12-07): was 5.934 (340 deg). The PD is a strong servo that CLAMPS the rotation at its target, so a 340 deg target meant the truck landed at 348 deg once the spin-up got fast enough to reach 340 deg early (PEAK 18 made hilux k=5 regress 388 -> 348 deg). 355 deg lets the truck's momentum carry it past 360 deg while the PD still catches it before a roof landing.
+const FLIP_LEVEL_KP_PER_I := 31.5
+const FLIP_LEVEL_KD_PER_I := 2.0
+const FLIP_LEVEL_MAX_PER_I := 59.0
+const T_GRAVITY := 10.0         # m/s^2
+const T_FRICTION := 1.1
+const T_SUS_HZ := 3.6           # suspension frequency
+const T_SUS_ZETA := 0.55        # suspension damping ratio
+const T_SUS_EFF_KG := 2.2       # effective mass the spring is tuned for
+const T_TRAVEL_UP := 0.22       # m  compression limit
+const T_TRAVEL_DOWN := 0.30     # m  extension limit
+const T_ANG_DAMP := 0.15
+const T_WHEEL_ANG_DAMP := 0.02
+const T_REVERSE_BELOW_MS := 1.2 # brake held below this speed = reverse
+const T_REVERSE_FRAC := 0.28    # reverse top speed (fraction of forward)
+const T_BAUMGARTE := 0.2
+
+# World scale: 1 m = 94.8 px (a Hilux is 4.4 m = 417 px). Local to the
+# vehicle so the terrain / HUD scale (30 px per m) is left untouched.
+const PX_PER_M := 94.8
+# Slow-motion factor. The prototype's real-time dynamics are fast: the
+# car does ~5 body lengths per second. The existing road (kickers every
+# ~1500 px) was laid out for a slower car, so the same movement is played
+# TIME_DILATION times slower: same shape of motion, lower speed.
+# 1.0 = exactly the prototype speed; 2.0 = half speed (default).
+const TIME_DILATION := 2.0 # SOLVE (2026-12-07): MEASURED td=1.0 vs 2.0 (Hilux 81). td=1.0: autotest 317.5 m / 41 coins but 45 air events in 8 s (constant bouncing — terrain too short/rough for prototype speed), flip only 47 deg in a 0.67 s flight (the governor, tuned in real seconds, cannot engage), jump-mod crashes at 325.9 m (max_rot 148 deg). td=2.0: 115.2 m / 8 coins, flips 16/18, finish reachable. td=2.0 kept.
+
+# Hilux reference values the per-vehicle ratios are taken against.
+const REF_CHASSIS_MASS := 16.0
+const REF_ENGINE_TORQUE := 359000.0
+const REF_MAX_SPEED_PX := 750.0
+const REF_BRAKE_TORQUE := 120000.0
+const REF_AIR_TORQUE := 120000.0
+
 var vehicle_id := "hilux"
-static var disable_flip_boost := false # FIXES6: test-only — the finish test (--test-finish) sets this so the car does NOT flip: the finish test verifies the TERRAIN is traversable to 3000 m, and the autotest holding gas would flip at every big jump and crash on any imperfect landing. A real player chooses when to flip (gas in the air) and drives the finish without flipping; the flip itself is verified separately by --test-flip. This flag only affects the test, never real play.
+static var disable_flip_boost := false # kept for test scripts; unused now
 var cfg = HiluxConfig # resolved in _ready from vehicle_id
 
 var gas := false
 var brake := false
-# FIXES6 — brake + reverse in ONE pedal (HCR): there is no separate
-# reverse control any more. `reverse` is COMPUTED each physics frame,
-# not set from outside: brake held + no gas + nearly stopped (|vx| <
-# 60 px/s) drives the truck backwards; brake held while moving brakes
-# it. The member stays readable (main.gd uses it for the RPM blip,
-# fuel drain and stuck detection) but nothing sets it any more.
-var reverse := false
-const REVERSE_MAX_PX := 150.0 # ~18 km/h top speed in reverse
-const REVERSE_TORQUE_FRAC := 0.5 # half engine torque in reverse
-const REVERSE_SPEED_PX := 100.0 # |vx| below this (12 km/h), brake means reverse; was 60 (7 km/h) - too late, so from a roll the truck stopped but barely reversed before the test window ended
+var reverse := false # computed each frame: brake held, no gas, almost stopped
 var auto_gas := false # headless autotest only
-var engine_disabled := false # Stage 3: true when the fuel tank is empty
-var debug_physics_frames := 0 # FIXES2: test-only — when > 0, log delta + wheel rel positions for N physics frames (pause-bug diagnosis)
+var engine_disabled := false # true when the fuel tank is empty
+var debug_physics_frames := 0 # kept for main.gd; unused
 
-# FIXES5 (2026-12-06): flip + lip-assist state and tuning.
-# _air_time tracks continuous both-wheels-off time (seconds). The flip
-# boost (AIR_BOOST_MULT) only engages after AIR_BOOST_AFTER so short
-# street jumps (< 0.45 s) never flip when the player holds gas — the
-# autotest holds gas the whole run, so without the gate every jump
-# would become a backflip crash. After the gate, the boosted torque
-# lets the car rotate fully (HCR backflip/frontflip) on a long flight;
-# AIR_MAX_ANGULAR_VEL caps the spin (~330 deg/s) so it stays
-# controllable and the player can level out for landing.
-var _air_time := 0.0
-var _air_rot_acc := 0.0 # FIXES6: unwrapped chassis rotation (rad) in the current flight — the flip governor uses it to stop boosting once the car has rotated ~300 deg, so a long flight cannot over-rotate into a second flip (96x gave 564 deg open-loop)
-const AIR_BOOST_AFTER := 0.10 # FIXES6: gate on ORDINARY kickers (the FIXES5 value) - the 0.30 gate cost ~10% distance (81: 77.0m vs 85.5m). The big-jump gate is AIR_BOOST_AFTER_BIG (0.30) below.
-const AIR_BOOST_AFTER_BIG := 0.30 # FIXES6: gate on BIG-AIR jumps - the 96x boost must NOT engage before 0.30 s of air, or it disrupts the takeoff (flight 1.80 s -> 0.67 s, flip fails). The car needs 0.30 s to establish its flight before the strong torque kicks in.
-const AIR_BOOST_MULT := 96.0 # FIXES6: BIG-JUMP flip torque (peak) - applies ONLY over a big-air jump (see TerrainGenerator.is_big_jump). Ordinary kickers use NORMAL_BOOST_MULT (8x) so the truck cannot flip on a normal jump.
-const AIR_BOOST_RAMP_END := 1.00 # FIXES6: on a big jump the boost RAMPS from NORMAL_BOOST_MULT (8x) at the gate (0.30 s air) to AIR_BOOST_MULT (96x) at 1.00 s air. A flat 96x from 0.30 s rotated the truck ~324 deg in a 1.18 s flight — the danger zone (upside-down, roof crash) without reaching 360 deg, so the finish stalled at 600.9 m. With the ramp, a short flight only gets a gentle rotation (~100 deg, lands on wheels) while a long flight (2+ s) gets the full 96x and flips cleanly; the PD levelling still catches the overshoot at 300 deg.
-const NORMAL_BOOST_MULT := 8.0 # FIXES6: ordinary-kicker boost (the FIXES5 value) - safe: a 0.58 s kicker flight rotates ~50 deg, never a flip
-const AIR_MAX_ANGULAR_VEL := 10.0 # FIXES6: was 5.76 rad/s (~330 deg/s) — at 330 deg/s a flip needs 1.09 s of pure spinning, longer than any flight; 10 rad/s (~573 deg/s) lets a 360 deg turn fit inside a ~1.2 s big-air flight with room to level out
-const FLIP_LEVEL_AT := 5.934 # FIXES6: 340 deg - the PD only catches the overshoot once the flip is nearly complete (300/320 deg braked too early and stopped the car at 322-323 deg, short of 360).
-const FLIP_LEVEL_KP := 8000000.0 # FIXES6: levelling PD proportional gain (torque per rad of error from a full flip)
-const FLIP_LEVEL_KD := 500000.0 # FIXES6: was 1.5M - the 83 stopped at 353deg, 7deg short of a flip. Gentler braking lets it coast the last few degrees.
-const FLIP_LEVEL_MAX := 15000000.0 # FIXES6: levelling torque clamp
-const LIP_ASSIST_MULT := 6.0 # lip pitch-assist torque multiplier (base * 6)
-const LIP_ASSIST_MIN_SPEED := 100.0 # px/s forward speed for the lip assist to engage
-
-# Stage 4: upgrade values, set by apply_upgrades() (called from main.gd
-# with the levels from the save). Defaults are the stock values of the
-# SELECTED vehicle's config — upgrades are shared per account (Stage 5
-# decision) and scale each vehicle's own base torque / top speed.
-var engine_torque := 300000.0
+var engine_torque := 359000.0
 var max_speed_px := 750.0
 
 var chassis: RigidBody2D
@@ -67,38 +98,39 @@ var rear_wheel: RigidBody2D
 var front_wheel: RigidBody2D
 var _wheel_mats: Array[PhysicsMaterial] = []
 
-# Apply saved upgrade levels to this vehicle. Safe to call before or
-# after _build (materials are updated if the wheels exist already).
+var _pxm := 94.8
+var _mass_k := 1.0
+var _chassis_inertia := 1.0
+var _wheel_r_px := 40.0
+var _wheel_inertia := 1.0
+var _mot := 0.0 # ramped engine target (rad/s, Godot sign: + = forward)
+var _pivots := {}
+var _air_time := 0.0 # SOLVE: continuous both-wheels-off time (s) — flip boost gate
+var _air_rot_acc := 0.0 # SOLVE: unwrapped chassis rotation (rad) in this flight — flip governor
+var _air_on_big := false # SOLVE: latched at takeoff — the boost must not cut out mid-flight when the truck flies past the big-jump window (port flights are ~2.9 s / ~2200 px, far past centre+810)
+
 func apply_upgrades(engine_level: int, tires_level: int) -> void:
 	engine_torque = Upgrades.engine_torque_for(cfg.ENGINE_TORQUE, engine_level)
 	max_speed_px = Upgrades.engine_max_speed_for(cfg.MAX_SPEED_PX, engine_level)
-	var friction: float = Upgrades.tire_friction_for(cfg.WHEEL_FRICTION, tires_level)
+	var friction: float = Upgrades.tire_friction_for(cfg.WHEEL_FRICTION, tires_level) * T_FRICTION
 	for mat in _wheel_mats:
 		mat.friction = friction
 	print("[UPGRADES] vehicle=%s engine_lv=%d torque=%.0f max_speed=%.0f tires_lv=%d friction=%.2f" % [
 		vehicle_id, engine_level, engine_torque, max_speed_px, tires_level, friction])
 
 func _ready() -> void:
-	# FIXES2 (pause -> fly-up bug): Main sets itself PROCESS_MODE_ALWAYS
-	# (so P resumes the game while paused) and this controller is added
-	# as its child — with the default INHERIT mode the controller was
-	# ALWAYS too, so _physics_process kept running while the tree was
-	# paused: _apply_suspension() + the engine torque kept adding forces
-	# to the physics bodies' accumulator every frame while the physics
-	# server was stopped (it never steps while paused), and on resume
-	# the whole 0.7 s of accumulated force discharged in a single step
-	# — measured vy -337..-416 px/s upward, a ~100-145 px launch.
-	# PAUSABLE stops _physics_process (and the force accumulation)
-	# while paused; on resume exactly one frame of force applies.
+	# Pause safety (see FIXES2): no force accumulation while the tree is paused.
 	process_mode = Node.PROCESS_MODE_PAUSABLE
 	cfg = Vehicles.config_for(vehicle_id)
 	engine_torque = cfg.ENGINE_TORQUE
 	max_speed_px = cfg.MAX_SPEED_PX
+	_pxm = PX_PER_M
+	_mass_k = cfg.CHASSIS_MASS / REF_CHASSIS_MASS
+	_wheel_r_px = cfg.WHEEL_RADIUS
 	_build()
-	print("[VEHICLE] id=%s name=%s mass=%.1f torque=%.0f max_speed=%.0f wheel_r=%.1f wheelbase=%.1f tank=%.0f" % [
-		vehicle_id, Vehicles.name_for(vehicle_id), cfg.CHASSIS_MASS,
-		cfg.ENGINE_TORQUE, cfg.MAX_SPEED_PX, cfg.WHEEL_RADIUS,
-		cfg.WHEELBASE_PX, cfg.FUEL_TANK_BASE])
+	print("[VEHICLE] id=%s name=%s mass=%.1fkg torque=%.0f max_speed=%.0f wheel_r=%.2fm wheelbase=%.2fm" % [
+		vehicle_id, Vehicles.name_for(vehicle_id), T_CHASSIS_KG * _mass_k,
+		cfg.ENGINE_TORQUE, cfg.MAX_SPEED_PX, _wheel_r_px / _pxm, cfg.WHEELBASE_PX / _pxm])
 
 func set_gas(value: bool) -> void:
 	gas = value
@@ -106,17 +138,30 @@ func set_gas(value: bool) -> void:
 func set_brake(value: bool) -> void:
 	brake = value
 
+func _gravity_scale() -> float:
+	var default_g: float = float(ProjectSettings.get_setting("physics/2d/default_gravity", 980.0))
+	return T_GRAVITY * _pxm / default_g / (TIME_DILATION * TIME_DILATION)
+
 func _build() -> void:
+	var length_px: float = cfg.BODY_SIZE.x * cfg.BODY_SCALE
+	var height_px: float = length_px * 0.31
+	var chassis_mass: float = T_CHASSIS_KG * _mass_k
+	_chassis_inertia = chassis_mass * (length_px * length_px + height_px * height_px) / 12.0
+
 	chassis = RigidBody2D.new()
 	chassis.name = "Chassis"
-	chassis.mass = cfg.CHASSIS_MASS
+	chassis.mass = chassis_mass
 	chassis.can_sleep = false
 	chassis.linear_damp_mode = RigidBody2D.DAMP_MODE_REPLACE
 	chassis.linear_damp = 0.04
 	chassis.center_of_mass_mode = RigidBody2D.CENTER_OF_MASS_MODE_CUSTOM
 	chassis.center_of_mass = cfg.CENTER_OF_MASS
-	chassis.angular_damp = cfg.CHASSIS_ANGULAR_DAMP
-	chassis.gravity_scale = cfg.GRAVITY_SCALE
+	chassis.inertia = _chassis_inertia
+	chassis.linear_damp_mode = RigidBody2D.DAMP_MODE_REPLACE
+	chassis.linear_damp = 0.0
+	chassis.angular_damp_mode = RigidBody2D.DAMP_MODE_REPLACE
+	chassis.angular_damp = T_ANG_DAMP / TIME_DILATION
+	chassis.gravity_scale = _gravity_scale()
 	chassis.contact_monitor = true
 	chassis.max_contacts_reported = 8
 	add_child(chassis)
@@ -127,29 +172,20 @@ func _build() -> void:
 	body_sprite.scale = Vector2.ONE * cfg.BODY_SCALE
 	chassis.add_child(body_sprite)
 
-	# Chassis collision is built from the config's rects, which NEVER
-	# overlap the wheels' swept area (wheel x-ranges are the pivots +/-
-	# the wheel radius, tops reaching y=-7 at full compression). Verified
-	# in an isolated joint test: any chassis/wheel shape overlap acts as
-	# a brake on the driven wheel (joint disable_collision does not
-	# prevent it) and the vehicle barely moves.
 	for i in cfg.COLLISION_RECTS.size():
 		var rect: Array = cfg.COLLISION_RECTS[i]
 		_add_rect_col(chassis, "Collision%d" % i, rect[0], rect[1])
 
-	rear_wheel = _make_wheel("RearWheel", cfg.REAR_WHEEL_TEXTURE,
-		cfg.pivot_local(cfg.REAR_PIVOT_PX))
-	front_wheel = _make_wheel("FrontWheel", cfg.FRONT_WHEEL_TEXTURE,
-		cfg.pivot_local(cfg.FRONT_PIVOT_PX))
-
-	# No joints: the suspension is applied manually as forces (see
-	# _apply_suspension). GrooveJoint2D was tested and REJECTED — it locks
-	# the wheel's rotation relative to the chassis (prismatic-style), so
-	# the undriven wheel skids instead of rolling and the vehicle stalls.
-	# DampedSpringJoint2D was also rejected (its rest_length semantics
-	# jack the chassis up). Manual spring-damper forces give full control.
-	_make_suspension_data(rear_wheel, cfg.pivot_local(cfg.REAR_PIVOT_PX))
-	_make_suspension_data(front_wheel, cfg.pivot_local(cfg.FRONT_PIVOT_PX))
+	rear_wheel = _make_wheel("RearWheel", cfg.REAR_WHEEL_TEXTURE, cfg.pivot_local(cfg.REAR_PIVOT_PX))
+	front_wheel = _make_wheel("FrontWheel", cfg.FRONT_WHEEL_TEXTURE, cfg.pivot_local(cfg.FRONT_PIVOT_PX))
+	_pivots[rear_wheel] = cfg.pivot_local(cfg.REAR_PIVOT_PX)
+	_pivots[front_wheel] = cfg.pivot_local(cfg.FRONT_PIVOT_PX)
+	# The wheels never collide with their own chassis (Box2D joint default).
+	for w in [rear_wheel, front_wheel]:
+		chassis.add_collision_exception_with(w)
+		w.add_collision_exception_with(chassis)
+	rear_wheel.add_collision_exception_with(front_wheel)
+	front_wheel.add_collision_exception_with(rear_wheel)
 
 func _add_rect_col(parent: RigidBody2D, col_name: String, size: Vector2, pos: Vector2) -> void:
 	var c := CollisionShape2D.new()
@@ -163,17 +199,21 @@ func _add_rect_col(parent: RigidBody2D, col_name: String, size: Vector2, pos: Ve
 func _make_wheel(wheel_name: String, tex_path: String, pivot: Vector2) -> RigidBody2D:
 	var wheel := RigidBody2D.new()
 	wheel.name = wheel_name
-	wheel.mass = cfg.WHEEL_MASS
+	wheel.mass = T_WHEEL_KG * _mass_k
 	wheel.can_sleep = false
+	wheel.inertia = 0.5 * wheel.mass * _wheel_r_px * _wheel_r_px
+	_wheel_inertia = wheel.inertia
 	wheel.linear_damp_mode = RigidBody2D.DAMP_MODE_REPLACE
-	wheel.linear_damp = 0.04
-	wheel.angular_damp = 0.05
-	wheel.gravity_scale = cfg.GRAVITY_SCALE
+	wheel.linear_damp = 0.0
+	wheel.angular_damp_mode = RigidBody2D.DAMP_MODE_REPLACE
+	wheel.angular_damp = T_WHEEL_ANG_DAMP / TIME_DILATION
+	wheel.gravity_scale = _gravity_scale()
+	wheel.continuous_cd = RigidBody2D.CCD_MODE_CAST_RAY
 	wheel.contact_monitor = true
 	wheel.max_contacts_reported = 4
 	wheel.position = pivot
 	var mat := PhysicsMaterial.new()
-	mat.friction = cfg.WHEEL_FRICTION
+	mat.friction = cfg.WHEEL_FRICTION * T_FRICTION
 	mat.bounce = 0.0
 	wheel.physics_material_override = mat
 	_wheel_mats.append(mat)
@@ -188,192 +228,219 @@ func _make_wheel(wheel_name: String, tex_path: String, pivot: Vector2) -> RigidB
 	var col := CollisionShape2D.new()
 	col.name = "Collision"
 	var circle := CircleShape2D.new()
-	circle.radius = cfg.WHEEL_RADIUS
+	circle.radius = _wheel_r_px
 	col.shape = circle
 	wheel.add_child(col)
 	return wheel
 
-var _susp_pivots := {}
-
-# Distance from the chassis centre down to the lowest wheel bottom
-# (pivot y + wheel radius, taking the lower of the two wheels): parking
-# or spawning the chassis this far above the ground puts the wheels
-# exactly on it. 2026-12-06 lorry fix: the old -95 px parking/spawn
-# offset was a compromise across vehicles; the lorry's bigger wheels
-# (bottom 128 px below the chassis) sank 30+ px into the ground.
+# Distance from the chassis centre down to the lowest wheel bottom.
 func wheel_drop() -> float:
 	return maxf(cfg.pivot_local(cfg.REAR_PIVOT_PX).y,
 		cfg.pivot_local(cfg.FRONT_PIVOT_PX).y) + cfg.WHEEL_RADIUS
 
-func _make_suspension_data(wheel: RigidBody2D, pivot: Vector2) -> void:
-	_susp_pivots[wheel] = pivot
+# ------------------------------------------------------------------
+# Wheel joint, rebuilt by hand (spring + axis constraint + limits).
+# ------------------------------------------------------------------
+func _solve_wheel(w: RigidBody2D, dt: float) -> void:
+	var pivot: Vector2 = _pivots[w]
+	var xf: Transform2D = chassis.global_transform
+	var axis_up: Vector2 = -xf.y.normalized() # chassis up, in world space
+	var axis_x: Vector2 = xf.x.normalized()
+	var anchor: Vector2 = xf * pivot
+	var com: Vector2 = xf * cfg.CENTER_OF_MASS
+	var r: Vector2 = anchor - com
+	var anchor_vel: Vector2 = chassis.linear_velocity \
+		+ chassis.angular_velocity * Vector2(-r.y, r.x)
+	var rel: Vector2 = w.global_position - anchor
+	var rel_vel: Vector2 = w.linear_velocity - anchor_vel
+	var apply_at: Vector2 = anchor - chassis.global_position # offset from body origin
+	var inv_mw: float = 1.0 / w.mass
+	var inv_mc: float = 1.0 / chassis.mass
+	var inv_ic: float = 1.0 / _chassis_inertia
 
-# Manual suspension: per wheel, a spring-damper along the chassis Y axis
-# (the suspension travel) plus a stiff lateral spring-damper along the
-# chassis X axis (keeps the wheel under its anchor). Forces are applied
-# to the wheel and, equal and opposite, to the chassis at the anchor
-# point (so the chassis gets the correct pitch moment).
-# Stage 5: the vertical travel is clamped to the config's SUSP_TRAVEL so
-# extreme landings / extensions cannot produce unbounded spring forces.
-func _apply_suspension() -> void:
-	var rot: float = chassis.rotation
-	var x_axis := Vector2(cos(rot), sin(rot)) # chassis local +X in global
-	var y_axis := Vector2(-sin(rot), cos(rot)) # chassis local +Y in global
-	var to_local: Transform2D = chassis.global_transform.affine_inverse()
-	for wheel in [rear_wheel, front_wheel]:
-		var pivot: Vector2 = _susp_pivots[wheel]
-		var anchor_global: Vector2 = chassis.global_transform * pivot
-		var rel: Vector2 = to_local * wheel.global_position
-		var d: Vector2 = rel - pivot
-		var excess_travel: float = d.y - clampf(d.y, -cfg.SUSP_TRAVEL, cfg.SUSP_TRAVEL)
-		d.y = clampf(d.y, -cfg.SUSP_TRAVEL, cfg.SUSP_TRAVEL)
-		var r: Vector2 = anchor_global - chassis.global_position
-		var anchor_vel: Vector2 = chassis.linear_velocity \
-			+ chassis.angular_velocity * Vector2(-r.y, r.x)
-		var rel_vel: Vector2 = wheel.linear_velocity - anchor_vel
-		var fx: float = -cfg.LAT_STIFFNESS * d.x \
-			- cfg.LAT_DAMP_C * rel_vel.dot(x_axis)
-		# FIX3 — firmer REBOUND damping (HCR feel, shared logic — no
-		# per-vehicle constant changes). When the wheel extends (drops
-		# away from the chassis, e.g. over a crest) the damper pulls
-		# it up with the chassis 1.5x harder, so the wheels track the
-		# chassis instead of dangling: the car leaves the ground as
-		# one unit (cleaner air, air control engages sooner) and the
-		# spring cannot throw the wheel back down after a landing
-		# (less bounce/porpoising). Compression damping is UNCHANGED
-		# (Stage 6 raised it 60 -> 100 to stop porpoising up the jump
-		# ramp — softening it would re-open that bug). The rebound
-		# value (150 for the Hilux) stays under the explicit-force
-		# stability limit the configs were tuned for (c < 240 for a
-		# 4 kg wheel). Droop into potholes (25 px) is unaffected: at
-		# 25 px the spring alone extends the wheel at ~400 px/s, far
-		# faster than the pothole needs.
-		# FIXES4 (2026-12-06) — rebound 1.0x was TRIED and reverted:
-		# six terrain shapes (crest 38-100 px, drop 200-350 px) all
-		# measured 0.02-0.03 s both-off air, so the rebound damping
-		# was tried as the next lever. At 1.0x the street air got
-		# WORSE (2 events / 0.03 s total vs 6 / 0.09 s at 1.5x) with
-		# identical distance (91.4 m vs 91.2 m) — the FIX3 note was
-		# right, the firmer rebound is what lets the car leave as one
-		# unit. So the rebound stays at 1.5x. The 0.02-0.03 s street
-		# air cap is a property of the suspension/terrain system as
-		# built, not of any single knob tried; a real fix needs a
-		# deeper change (pitch inertia, true jump-ramp kicker, or
-		# gravity feel) with full track regression checks.
-		var vel_y: float = rel_vel.dot(y_axis)
-		var damp_c: float = cfg.SUSP_DAMP_C * (1.5 if vel_y > 0.0 else 1.0)
-		var fy: float = -cfg.SUSP_STIFFNESS * (d.y + clampf(excess_travel, -cfg.SUSP_TRAVEL, cfg.SUSP_TRAVEL) * 0.35) - damp_c * vel_y
-		var f_global: Vector2 = x_axis * fx + y_axis * fy
-		wheel.apply_central_force(f_global)
-		chassis.apply_central_force(-f_global)
-		# Torque of -f_global applied at offset r from the chassis centre.
-		chassis.apply_torque(r.x * (-f_global).y - r.y * (-f_global).x)
+	# 1) spring-damper along the axis (translation 0 = rest, + = compressed)
+	var s: float = rel.dot(axis_up)
+	var vs: float = rel_vel.dot(axis_up)
+	var omega: float = TAU * T_SUS_HZ / TIME_DILATION
+	var m_eff: float = T_SUS_EFF_KG * _mass_k
+	var k: float = m_eff * omega * omega
+	var c: float = 2.0 * T_SUS_ZETA * m_eff * omega
+	var m_red: float = 1.0 / (inv_mw + inv_mc * 2.0)
+	c = minf(c, m_red / dt) # explicit-integration stability cap
+	var f: float = -k * s - c * vs
+	w.apply_central_force(axis_up * f)
+	chassis.apply_force(-axis_up * f, apply_at)
 
-func _physics_process(_delta: float) -> void:
-	if debug_physics_frames > 0:
-		debug_physics_frames -= 1
-		var to_local: Transform2D = chassis.global_transform.affine_inverse()
-		var rr: Vector2 = to_local * rear_wheel.global_position
-		var fr: Vector2 = to_local * front_wheel.global_position
-		print("[SUSP-DBG] delta=%.4f ch_pos=(%.1f,%.1f) ch_v=(%.1f,%.1f) rear_rel=(%.1f,%.1f) rv=(%.1f,%.1f) front_rel=(%.1f,%.1f) fv=(%.1f,%.1f) contacts r=%d f=%d c=%d" % [
-			_delta, chassis.global_position.x, chassis.global_position.y,
-			chassis.linear_velocity.x, chassis.linear_velocity.y,
-			rr.x, rr.y, rear_wheel.linear_velocity.x, rear_wheel.linear_velocity.y,
-			fr.x, fr.y, front_wheel.linear_velocity.x, front_wheel.linear_velocity.y,
-			rear_wheel.get_contact_count(), front_wheel.get_contact_count(),
-			chassis.get_contact_count()])
-	_apply_suspension()
+	# 2) keep the wheel on the axis (prismatic part): velocity-level impulse
+	var cx: float = rel.dot(axis_x)
+	var vx: float = rel_vel.dot(axis_x)
+	var rcx: float = r.cross(axis_x)
+	var inv_x: float = inv_mw + inv_mc + rcx * rcx * inv_ic
+	var lam_x: float = -(vx + T_BAUMGARTE * cx / dt) / inv_x
+	w.apply_central_impulse(axis_x * lam_x)
+	chassis.apply_impulse(-axis_x * lam_x, apply_at)
+
+	# 3) travel limits (one-sided impulses along the axis)
+	var up_lim: float = T_TRAVEL_UP * _pxm
+	var dn_lim: float = T_TRAVEL_DOWN * _pxm
+	var rcy: float = r.cross(axis_up)
+	var inv_y: float = inv_mw + inv_mc + rcy * rcy * inv_ic
+	if s > up_lim:
+		var lam_u: float = minf(-(vs + T_BAUMGARTE * (s - up_lim) / dt) / inv_y, 0.0)
+		w.apply_central_impulse(axis_up * lam_u)
+		chassis.apply_impulse(-axis_up * lam_u, apply_at)
+	elif s < -dn_lim:
+		var lam_d: float = maxf(-(vs - T_BAUMGARTE * (-dn_lim - s) / dt) / inv_y, 0.0)
+		w.apply_central_impulse(axis_up * lam_d)
+		chassis.apply_impulse(-axis_up * lam_d, apply_at)
+
+# Box2D-style motor: reach `target` angular speed using at most `max_t` torque.
+# The reaction goes into the chassis (that is what makes wheelies happen).
+func _motor(w: RigidBody2D, target: float, max_t: float, dt: float) -> void:
+	var t: float = clampf(_wheel_inertia * (target - w.angular_velocity) / dt, -max_t, max_t)
+	w.apply_torque(t)
+	chassis.apply_torque(-t)
+
+func _physics_process(dt: float) -> void:
+	_solve_wheel(rear_wheel, dt)
+	_solve_wheel(front_wheel, dt)
+
 	var want_gas: bool = gas or auto_gas \
 		or Input.is_key_pressed(KEY_RIGHT) or Input.is_key_pressed(KEY_UP)
 	var want_brake: bool = brake \
 		or Input.is_key_pressed(KEY_LEFT) or Input.is_key_pressed(KEY_DOWN)
-	# FIXES6 — brake + reverse in one pedal (HCR): brake held + no gas
-	# + nearly stopped means reverse drive; brake held while moving
-	# means braking. If the truck is already rolling backwards fast,
-	# brake stays a brake (it must stop the truck, not keep reversing).
-	reverse = want_brake and not want_gas \
-		and chassis.linear_velocity.x < REVERSE_SPEED_PX
+	want_gas = want_gas and not engine_disabled
 
-	if want_gas and not engine_disabled:
-		# Stage 6: torque falloff is limited by the DRIVEN wheel's own
-		# surface speed as well as the chassis speed. Before, only the
-		# chassis speed limited it — so a free-spinning wheel (airborne,
-		# or bouncing on a ramp crest) spun up to 50 rad/s with full
-		# torque, and on landing it had no traction: the truck stalled
-		# on the jump ramp in a "wheelie", balanced on a spinning rear
-		# wheel with the front wheel dangling over the cliff (measured
-		# in the test-track debug). This is a rev limiter: when the
-		# wheel rolls normally its surface speed equals the chassis
-		# speed, so ordinary driving is unchanged; it only cuts torque
-		# when the wheel spins faster than the truck is moving.
-		var wheel_surface_speed: float = rear_wheel.angular_velocity * cfg.WHEEL_RADIUS
-		var rev_ratio: float = maxf(chassis.linear_velocity.x, wheel_surface_speed) / max_speed_px
-		var falloff: float = clampf((1.0 - rev_ratio) / 0.35, 0.0, 1.0)
-		if falloff > 0.0:
-			rear_wheel.apply_torque(engine_torque * falloff)
-			# Front axle assistance for pickups; preserve rear drive on heavy vehicles.
-			if vehicle_id.begins_with("hilux") and front_wheel.get_contact_count() > 0:
-				var front_ratio: float = front_wheel.angular_velocity * cfg.WHEEL_RADIUS / max_speed_px
-				front_wheel.apply_torque(engine_torque * 0.25 * clampf((1.0 - front_ratio) / 0.35, 0.0, 1.0))
-	# FIXES6 — reverse: negative drive torque on the rear wheel while
-	# reversing (brake held at standstill/slow, see above). Same
-	# rev-limiter shape as forward gas, but against the (low) reverse
-	# top speed, so the truck backs up slowly and cannot pick up speed
-	# backwards. Gas wins if both are somehow held (the gas block above
-	# already applied forward torque); reverse is ignored while the
-	# tank is empty.
-	if reverse and not engine_disabled and not want_gas:
-		var rev_surface_speed: float = -rear_wheel.angular_velocity * cfg.WHEEL_RADIUS
-		var rev_falloff: float = clampf(1.0 - maxf(-chassis.linear_velocity.x, rev_surface_speed) / REVERSE_MAX_PX, 0.0, 1.0)
-		if rev_falloff > 0.0:
-			rear_wheel.apply_torque(-engine_torque * REVERSE_TORQUE_FRAC * rev_falloff)
-	# FIXES6: the wheel brake must NOT apply while reversing — it would
-	# fight the reverse drive (brake torque opposes the backwards wheel
-	# spin). So braking only applies when not reversing.
-	if want_brake and not reverse and not want_gas:
-		for w in [rear_wheel, front_wheel]:
-			var av: float = w.angular_velocity
-			if absf(av) > 0.5:
-				w.apply_torque(-signf(av) * cfg.BRAKE_TORQUE)
-	# FIXES5: continuous-air clock (drives the flip boost gate below).
-	var airborne: bool = _is_airborne()
-	if airborne:
-		_air_time += _delta
-		_air_rot_acc += chassis.angular_velocity * _delta
+	var td: float = TIME_DILATION
+	var td2: float = td * td
+	var px2: float = _pxm * _pxm
+	var vx_ms: float = chassis.linear_velocity.x / _pxm * td # in prototype m/s
+	var wheel_r_m: float = _wheel_r_px / _pxm
+	var top_ms: float = T_TOP_SPEED_MS * max_speed_px / REF_MAX_SPEED_PX / td
+	var top_w: float = top_ms / wheel_r_m
+	var torque_px: float = T_TORQUE * (engine_torque / REF_ENGINE_TORQUE) * px2 / td2
+	var brake_px: float = T_BRAKE_TORQUE * (cfg.BRAKE_TORQUE / REF_BRAKE_TORQUE) * px2 / td2
+	var coast_px: float = T_COAST_TORQUE * px2 / td2
+
+	reverse = false
+	var target := 0.0
+	var tr := 0.0 # rear motor max torque
+	var tf := 0.0 # front motor max torque
+	if want_gas:
+		target = top_w
+		tr = torque_px
+	elif want_brake:
+		if vx_ms < T_REVERSE_BELOW_MS and vx_ms > -5.0:
+			reverse = true
+			target = -top_w * T_REVERSE_FRAC
+			tr = torque_px * 0.6
+			if engine_disabled:
+				tr = 0.0
+		else:
+			target = 0.0
+			tr = brake_px
+			tf = brake_px
+	else:
+		# SOLVE (2026-12-07): no engine braking while airborne. With
+		# gas off in the air the coast torque braked the rear wheel to
+		# a dead stop (measured 13.3 -> 0 rad/s over one flight), so
+		# the truck landed on a dead drive wheel and tipped forward
+		# over its nose (the k=19 kicker wedge at ~1000 m). In the
+		# air the wheel free-spins (HCR feel); on the ground the
+		# engine braking still applies.
+		tr = 0.0 if _is_airborne() else coast_px
+
+	if want_gas:
+		_mot += clampf(target - _mot, -T_ACCEL / td2 * dt, T_ACCEL / td2 * dt)
+	else:
+		_mot = target
+	_motor(rear_wheel, _mot, tr, dt)
+	_motor(front_wheel, 0.0, tf, dt)
+
+	# SOLVE: air clock + unwrapped rotation (flip governor state).
+	# The big-jump flag latches at takeoff: the boost is for the jump
+	# the truck took off from, for the whole flight.
+	if _is_airborne():
+		if _air_time <= 0.0:
+			_air_on_big = TerrainGenerator.is_big_jump(chassis.global_position.x)
+		_air_time += dt
+		_air_rot_acc += chassis.angular_velocity * dt
 	else:
 		_air_time = 0.0
 		_air_rot_acc = 0.0
-	if airborne:
-		# Predictable pedal-controlled angular acceleration, independent of terrain.
-		var direction: float = float(want_brake) - float(want_gas)
-		var agility: float = clampf(24.0 / (cfg.CHASSIS_MASS + 2.0 * cfg.WHEEL_MASS), 0.55, 1.2)
-		if direction != 0.0:
-			var target_spin: float = direction * 5.5 * agility
-			var response: float = clampf((target_spin - chassis.angular_velocity) / 5.5, -1.0, 1.0)
-			chassis.apply_torque(cfg.AIR_CONTROL_TORQUE * 9.0 * response)
+
+	# Air control: gas = nose up, brake = nose down (HCR convention).
+	# In Godot positive torque is clockwise (nose down), so gas is -1.
+	# SOLVE (2026-12-07): gated boost + PD levelling (see constants
+	# above). Plain prototype torque alone never flips (0/18 measured).
+	if _is_airborne():
+		var dir := 0.0
+		if want_gas:
+			dir -= 1.0
+		if want_brake:
+			dir += 1.0
+		var base_px: float = T_AIR_TORQUE * (cfg.AIR_CONTROL_TORQUE / REF_AIR_TORQUE) \
+			* _mass_k * px2 / td2
+		if dir != 0.0:
+			var rot_in_dir: float = dir * _air_rot_acc
+			if _air_time > AIR_BOOST_AFTER and rot_in_dir >= FLIP_LEVEL_AT:
+				# PD levelling: settle at exactly one full flip.
+				# Open-loop boost alone was unusable in the old
+				# controller too (90x gave 180 deg, 96x gave 564 deg).
+				var err: float = TAU - rot_in_dir
+				var w_in_dir: float = dir * chassis.angular_velocity
+				var kp: float = FLIP_LEVEL_KP_PER_I * _chassis_inertia
+				var kd: float = FLIP_LEVEL_KD_PER_I * _chassis_inertia
+				var mx: float = FLIP_LEVEL_MAX_PER_I * _chassis_inertia
+				var level_torque: float = clampf(kp * err - kd * w_in_dir, -mx, mx)
+				chassis.apply_torque(dir * level_torque)
+			else:
+				var on_big: bool = _air_on_big
+				var gate: float = AIR_BOOST_AFTER_BIG if on_big else AIR_BOOST_AFTER
+				var mult := 1.0
+				if _air_time > gate:
+					if not on_big or disable_flip_boost:
+						mult = ORDINARY_BOOST_MULT
+					else:
+						# Ramp 2x at the gate -> AIR_BOOST_PEAK at 1.00 s air.
+						var ramp: float = clampf((_air_time - AIR_BOOST_AFTER_BIG) \
+							/ (AIR_BOOST_RAMP_END - AIR_BOOST_AFTER_BIG), 0.0, 1.0)
+						mult = lerpf(NORMAL_BOOST_MULT, AIR_BOOST_PEAK, ramp)
+					# Ordinary kickers: stop boosting past 35 deg
+					# nose-up in this flight — street hops stay level.
+					# (Port flights are long, 1.3-3.5 s, so past the
+					# cap the torque cuts to zero, not to base: base
+					# torque alone would keep rotating the truck.)
+					if not on_big and rot_in_dir > 0.611:
+						mult = 0.0
+				chassis.apply_torque(dir * base_px * mult)
+			# Cap the spin in the torque's direction only (never fight
+			# a rotation the player is correcting the other way).
+			if signf(chassis.angular_velocity) == dir \
+				and absf(chassis.angular_velocity) > AIR_MAX_W / td:
+				chassis.angular_velocity = dir * AIR_MAX_W / td
+		else:
+			# SOLVE (2026-12-07): auto-level assist — airborne with
+			# NEITHER pedal held, the truck eases toward level (gentle
+			# PD, capped at the base air torque). The cliff lips pitch
+			# the truck nose-down ~70 deg/s at takeoff and pure mod
+			# (gas off in the air) has no correction, so the truck
+			# landed nose-first and wedged (k=19 kicker, k=23 big
+			# jump). Gas/brake override the assist, so flip control
+			# stays the player's; the assist never flips the truck
+			# (it stops at level) and never fights a held pedal.
+			var rot_w: float = wrapf(chassis.rotation, -PI, PI)
+			var level_torque: float = clampf(
+				-2.0 * base_px * rot_w - 1.0 * base_px * chassis.angular_velocity,
+				-base_px, base_px)
+			chassis.apply_torque(level_torque)
 
 func _is_airborne() -> bool:
 	return rear_wheel.get_contact_count() == 0 and front_wheel.get_contact_count() == 0
 
 func reset_to(pos: Vector2, keep_frozen: bool = false) -> void:
-	# FIXES2 (restart bug): the bodies are FROZEN around the teleport,
-	# and the transform is written DIRECTLY to the physics server.
-	# A RigidBody2D's transform is owned by the physics server — setting
-	# global_position directly from an input callback (the restart
-	# button) was REVERTED by the server on the next step on the web
-	# build: the car snapped back to its old position (47 m) while its
-	# velocities stayed zeroed (speed 0) and the coins re-collected at
-	# the old spot (5 -> 2) — exactly the user's "returns to the same
-	# place" report, reproduced in headless Chrome. Freezing alone did
-	# NOT fix it on the web build (reproduced twice: immediate unfreeze
-	# and deferred-past-one-physics-frame unfreeze both still showed
-	# 45 m after a restart click, speed 0 then re-accelerating, coins
-	# 6 -> 3). The freeze never takes effect during a step when it is
-	# set and cleared around a single call, so the server keeps its old
-	# simulated transform. PhysicsServer2D.body_set_state writes the
-	# transform into the server itself, which is the documented way to
-	# teleport a body and cannot be reverted. The node transform is set
-	# too, so the node's cached state agrees with the server.
+	# Teleport through the physics server (FIXES2: setting global_position
+	# on a RigidBody2D from an input callback gets reverted on the web build).
 	for b in [chassis, rear_wheel, front_wheel]:
 		b.freeze = true
 	_set_body_state(chassis, pos)
@@ -390,26 +457,18 @@ func reset_to(pos: Vector2, keep_frozen: bool = false) -> void:
 		w.linear_velocity = Vector2.ZERO
 		w.angular_velocity = 0.0
 		w.rotation = 0.0
-	# keep_frozen is for the parked showcases (menu / garage): they set
-	# freeze=true themselves after reset_to and must stay frozen — the
-	# deferred unfreeze below would otherwise drop them a frame later.
+	_mot = 0.0
 	if not keep_frozen:
 		_unfreeze_after_physics_frame()
 
-# Write a body's transform + zero velocities straight into the physics
-# server (the authoritative teleport — the server cannot revert it).
 func _set_body_state(body: RigidBody2D, pos: Vector2) -> void:
 	var rid: RID = body.get_rid()
-	PhysicsServer2D.body_set_state(rid,
-		PhysicsServer2D.BODY_STATE_TRANSFORM, Transform2D(0.0, pos))
-	PhysicsServer2D.body_set_state(rid,
-		PhysicsServer2D.BODY_STATE_LINEAR_VELOCITY, Vector2.ZERO)
-	PhysicsServer2D.body_set_state(rid,
-		PhysicsServer2D.BODY_STATE_ANGULAR_VELOCITY, 0.0)
+	PhysicsServer2D.body_set_state(rid, PhysicsServer2D.BODY_STATE_TRANSFORM, Transform2D(0.0, pos))
+	PhysicsServer2D.body_set_state(rid, PhysicsServer2D.BODY_STATE_LINEAR_VELOCITY, Vector2.ZERO)
+	PhysicsServer2D.body_set_state(rid, PhysicsServer2D.BODY_STATE_ANGULAR_VELOCITY, 0.0)
 
 func _unfreeze_after_physics_frame() -> void:
 	await get_tree().physics_frame
-	# The scene may have changed while waiting (e.g. quit to menu).
 	if not is_instance_valid(chassis) or not is_instance_valid(rear_wheel) \
 		or not is_instance_valid(front_wheel):
 		return
