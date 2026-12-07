@@ -67,21 +67,21 @@ const WHEELBASE_PX := 290.4 # distance between pivots in game units
 # still drives the same distance.
 const CHASSIS_MASS := 28.0
 const WHEEL_MASS := 6.0
-const ENGINE_TORQUE := 711000 # rear wheel only (RWD, as the real lorry) [2026-12-06 wheel fix: rescaled from 411000 at wheel r 27.5 to keep force/mass 374 at r 47.5]
+const ENGINE_TORQUE := 1386450
 const BRAKE_TORQUE := 242000.0 # both wheels, against rotation [2026-12-06: rescaled x90/52 with the wheel radius to keep the same stopping force]
 const AIR_CONTROL_TORQUE := 190000.0 # chassis torque while airborne.
 # Scaled from the Hilux's 150k by mass (28/16 = 1.75 -> 262k would match
 # the Hilux's rotation rate); 190k is deliberately lower so the long,
 # heavy lorry rotates more slowly in the air and is harder to flip.
-const MAX_SPEED_PX := 520.0 # wheel angular-speed cap (~62 km/h at 30 px = 1 m)
-const SUSP_STIFFNESS := 3000.0 # vertical spring (heaviest body needs the most)
-const SUSP_DAMP_C := 100.0 # vertical damper (Stage 6: 100 keeps the wheels
+const MAX_SPEED_PX := 730.0
+const SUSP_STIFFNESS := 3400.0
+const SUSP_DAMP_C := 150.0
 # planted on the jump ramp; explicit-force limit is c<240 for a 6 kg wheel,
 # so 100 is stable.)
 const SUSP_TRAVEL := 45.0 # FIXES4 (2026-12-06): was 70 — the long droop let the wheels track the ground down the far side of a crest, so the car never left the ground (street max_air 0.01-0.03 s). At 45 px the wheels run out of travel sooner and the car leaves as one unit; still > the 25 px pothole droop and > the 24 px max landing compression measured on the test track, so potholes and landings are unaffected. Max spring yank on the chassis also drops from k*70 to k*45.
 const LAT_STIFFNESS := 4000.0 # lateral spring keeping the wheel under its anchor
 const LAT_DAMP_C := 60.0 # lateral damper
-const WHEEL_FRICTION := 1.0 # tyre friction (tire upgrade multiplies this)
+const WHEEL_FRICTION := 1.12
 const CHASSIS_ANGULAR_DAMP := 5.0
 const GRAVITY_SCALE := 0.5 # FIXES5 (2026-12-06): was 1.0 — half gravity for real air (see hilux_config.gd).
 const FUEL_TANK_BASE := 140.0 # base tank (fuel upgrade adds +25/level)
