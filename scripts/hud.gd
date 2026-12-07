@@ -40,7 +40,7 @@ class MetalPedal:
 		accent = p_accent
 		font = p_font
 		_plate = StyleBoxFlat.new()
-		_plate.bg_color = Color(0.58, 0.60, 0.64)
+		_plate.bg_color = Color(0.22, 0.27, 0.31)
 		_plate.corner_radius_top_left = 14
 		_plate.corner_radius_top_right = 14
 		_plate.corner_radius_bottom_left = 14
@@ -48,8 +48,8 @@ class MetalPedal:
 		_plate.border_color = Color(0.10, 0.11, 0.12)
 		_plate.set_border_width_all(3)
 		_plate_pressed = _plate.duplicate() as StyleBoxFlat
-		_plate_pressed.bg_color = Color(0.42, 0.44, 0.48)
-		self.text = ""
+		_plate_pressed.bg_color = accent.darkened(0.35)
+		text = ""
 		focus_mode = Control.FOCUS_NONE
 		add_theme_stylebox_override("normal", StyleBoxEmpty.new())
 		add_theme_stylebox_override("hover", StyleBoxEmpty.new())
@@ -62,19 +62,49 @@ class MetalPedal:
 	func _draw() -> void:
 		var w: float = size.x
 		var h: float = size.y
-		var face := StyleBoxFlat.new()
-		face.bg_color = accent.darkened(0.48) if _held else Color("142b32")
-		face.set_corner_radius_all(24)
-		face.set_border_width_all(3)
-		face.border_color = accent
-		face.shadow_color = Color(0, 0, 0, 0.32)
-		face.shadow_size = 5
+		# Drop shadow under the plate.
+		var shadow := StyleBoxFlat.new()
+		shadow.bg_color = Color(0, 0, 0, 0.45)
+		shadow.corner_radius_top_left = 14
+		shadow.corner_radius_top_right = 14
+		shadow.corner_radius_bottom_left = 14
+		shadow.corner_radius_bottom_right = 14
+		draw_style_box(shadow, Rect2(Vector2(3, 6), Vector2(w, h)))
 		var oy: float = 3.0 if _held else 0.0
-		draw_style_box(face, Rect2(0, oy, w, h))
-		for i in range(3):
-			draw_line(Vector2(w * 0.30, 20 + i * 8 + oy), Vector2(w * 0.70, 20 + i * 8 + oy), accent, 3.0, true)
+		draw_style_box(_plate_pressed if _held else _plate,
+			Rect2(Vector2(0, oy), Vector2(w, h)))
+		# Steel sheen: lighter band near the top, darker near the bottom.
+		draw_rect(Rect2(10, 8 + oy, w - 20, 18), Color(0.45, 0.50, 0.54))
+		draw_rect(Rect2(10, h - 26 + oy, w - 20, 16), Color(0.15, 0.19, 0.22))
+		# Accent strip (brake red / gas green / reverse amber) under the
+		# top sheen — the quick way to tell the pedals apart at a glance.
+		draw_rect(Rect2(10, 28 + oy, w - 20, 5), accent)
+		# Punched grip holes: two rows (above and below the label),
+		# dark circles with a light crescent underneath, like a drilled
+		# steel plate. The rows are computed from the label band so
+		# they NEVER cross the lettering — on the short reverse pedal
+		# the old fixed rows (52 / h-46) punched straight through the
+		# «للخلف» text — and stay clear of the accent strip (ends y~33)
+		# and the bottom shade (starts y~h-26).
+		var label_mid: float = h * 0.5 + float(label_size) * 0.36
+		var top_row: float = maxf(42.0, label_mid - float(label_size) * 1.05)
+		var bot_row: float = minf(h - 30.0, label_mid + float(label_size) * 0.85)
+		for row_y in [top_row + oy, bot_row + oy]:
+			for i in 4:
+				var cx: float = 34.0 + float(i) * (w - 68.0) / 3.0
+				var c := Vector2(cx, row_y)
+				draw_circle(c, 9.0, Color(0.08, 0.08, 0.09))
+				draw_arc(c + Vector2(0, 1.5), 9.0, 0.15 * PI, 0.85 * PI,
+					10, Color(0.88, 0.90, 0.92), 2.0)
+		# Stamped label: light emboss offset, then the dark lettering.
 		if font != null:
-			draw_string(font, Vector2(0, h * 0.70 + oy), label_text, HORIZONTAL_ALIGNMENT_CENTER, w, label_size, Color.WHITE)
+			var baseline: float = h * 0.5 + float(label_size) * 0.36 + oy
+			draw_string(font, Vector2(0, baseline + 2.0), label_text,
+				HORIZONTAL_ALIGNMENT_CENTER, w, label_size,
+				Color(0.85, 0.87, 0.89))
+			draw_string(font, Vector2(0, baseline), label_text,
+				HORIZONTAL_ALIGNMENT_CENTER, w, label_size,
+				Color(0.10, 0.11, 0.12))
 
 # FIXES4 — a round gauge dial, drawn in code: dark face, tick ring,
 # red zone, needle, hub, numeric readout + Arabic caption.
@@ -82,7 +112,7 @@ class DialGauge:
 	extends Control
 	var caption := ""
 	var readout := "0"
-	var max_label := "90"
+	var max_label := "110"
 	var value := 0.0 # 0..1
 	var needle_color := Color.WHITE
 	var font: Font
@@ -251,22 +281,9 @@ func _make_button(text: String) -> Button:
 	b.action_mode = BaseButton.ACTION_MODE_BUTTON_PRESS
 	b.add_theme_font_override("font", _font_bold)
 	b.add_theme_font_size_override("font_size", 40)
-	for state in ["normal", "hover", "pressed"]:
-		var style := StyleBoxFlat.new()
-		style.bg_color = Color("24515a") if state == "pressed" else Color("142b32")
-		style.set_corner_radius_all(14)
-		style.set_border_width_all(2)
-		style.border_color = Color("52727a")
-		b.add_theme_stylebox_override(state, style)
 	return b
 
 func _build() -> void:
-	var header := ColorRect.new()
-	header.set_anchors_preset(Control.PRESET_TOP_WIDE)
-	header.offset_bottom = 112
-	header.color = Color(0.05, 0.12, 0.15, 0.88)
-	header.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(header)
 	# --- Top-left: fuel bar (icon + bar + %) over the coin counter. ---
 	# Sprite2D for the icons (see the TextureRect note in the old HUD:
 	# TextureRect auto-resizes to its texture, so icons are Sprite2Ds).
@@ -287,7 +304,7 @@ func _build() -> void:
 	_fuel_fg.set_anchors_preset(Control.PRESET_TOP_LEFT)
 	_fuel_fg.position = Vector2(52, 14)
 	_fuel_fg.size = Vector2(250, 24)
-	_fuel_fg.color = Color("43d6a0")
+	_fuel_fg.color = Color(0.95, 0.55, 0.10)
 	add_child(_fuel_fg)
 	# FIXES4: no "%" text next to the bar — "%" is not guaranteed in
 	# Noto Sans Arabic (tofu risk, Stage 6) and the bar reads on its own.
@@ -387,16 +404,16 @@ func _build() -> void:
 
 	# --- Bottom-centre: speed + RPM dials (HCR-style, between the pedals). ---
 	_speed_dial = DialGauge.new()
-	_speed_dial.setup("السرعة", "90", Color.WHITE, _font, _font_bold)
+	_speed_dial.setup("السرعة", "110", Color.WHITE, _font, _font_bold)
 	_speed_dial.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
-	_speed_dial.position = Vector2(-120, -126)
-	_speed_dial.size = Vector2(112, 112)
+	_speed_dial.position = Vector2(-150, -156)
+	_speed_dial.size = Vector2(140, 140)
 	add_child(_speed_dial)
 	_rpm_dial = DialGauge.new()
 	_rpm_dial.setup("المحرك", "8", Color(0.95, 0.30, 0.25), _font, _font_bold)
 	_rpm_dial.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
-	_rpm_dial.position = Vector2(8, -126)
-	_rpm_dial.size = Vector2(112, 112)
+	_rpm_dial.position = Vector2(10, -156)
+	_rpm_dial.size = Vector2(140, 140)
 	add_child(_rpm_dial)
 
 	_build_pause_overlay()
@@ -414,16 +431,6 @@ func _overlay_panel(parent: Control, size: Vector2) -> VBoxContainer:
 	panel.set_anchors_preset(Control.PRESET_CENTER)
 	panel.position = Vector2(-size.x * 0.5, -size.y * 0.5)
 	panel.size = size
-	var style := StyleBoxFlat.new()
-	style.bg_color = Color("142b32")
-	style.set_corner_radius_all(24)
-	style.set_border_width_all(2)
-	style.border_color = Color("52727a")
-	style.content_margin_top = 18
-	style.content_margin_bottom = 18
-	style.content_margin_left = 24
-	style.content_margin_right = 24
-	panel.add_theme_stylebox_override("panel", style)
 	parent.add_child(panel)
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 10)
@@ -553,6 +560,7 @@ func _build_finish_overlay() -> void:
 	menu_btn.pressed.connect(func() -> void: menu_requested.emit())
 
 func _process(delta: float) -> void:
+	_hud_draw_elapsed += delta
 	# Coin counter pop: brief scale-up after a pickup.
 	if _coin_pop_timer > 0.0:
 		_coin_pop_timer -= delta
@@ -563,6 +571,8 @@ func _process(delta: float) -> void:
 
 # FIXES4 — new signature: rpm_frac (0..1, engine revs for the RPM dial)
 # and finish_m (the finish-line distance for the progress bar).
+var _hud_draw_elapsed := 0.0
+
 func update_hud(distance_m: float, speed_kmh: float, coins: int, fuel_frac: float, rpm_frac: float, finish_m: float) -> void:
 	_distance_label.text = "المسافة: %d م" % int(distance_m)
 	var new_text := "%d" % coins
@@ -571,18 +581,20 @@ func update_hud(distance_m: float, speed_kmh: float, coins: int, fuel_frac: floa
 		_coin_pop_timer = 0.25
 	var f: float = clampf(fuel_frac, 0.0, 1.0)
 	_fuel_fg.size.x = 250.0 * f
-	_fuel_fg.color = Color(0.90, 0.20, 0.15) if f < 0.25 else Color("43d6a0")
+	_fuel_fg.color = Color(0.90, 0.20, 0.15) if f < 0.25 else Color(0.95, 0.55, 0.10)
 	# Dials: speed 0..90 km/h, RPM 0..8 (x1000, display only).
-	_speed_dial.value = clampf(speed_kmh / 90.0, 0.0, 1.0)
+	_speed_dial.value = clampf(speed_kmh / 110.0, 0.0, 1.0)
 	_speed_dial.readout = "%d" % int(speed_kmh)
-	_speed_dial.queue_redraw()
 	_rpm_dial.value = clampf(rpm_frac, 0.0, 1.0)
 	_rpm_dial.readout = "%d" % int(round(clampf(rpm_frac, 0.0, 1.0) * 8.0))
-	_rpm_dial.queue_redraw()
 	# Progress to the finish line.
 	var frac: float = clampf(distance_m / maxf(finish_m, 1.0), 0.0, 1.0)
 	_progress.frac = frac
-	_progress.queue_redraw()
+	if _hud_draw_elapsed >= 1.0 / 30.0:
+		_hud_draw_elapsed = 0.0
+		_speed_dial.queue_redraw()
+		_rpm_dial.queue_redraw()
+		_progress.queue_redraw()
 	var remain: int = int(maxf(0.0, finish_m - distance_m))
 	_remain_label.text = "المتبقي للنهاية: %d م" % remain
 

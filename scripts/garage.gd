@@ -301,11 +301,11 @@ func _make_tab_button(text: String) -> Button:
 func _style_tab(btn: Button, active: bool) -> void:
 	for state in ["normal", "hover", "pressed", "disabled"]:
 		var bs := StyleBoxFlat.new()
-		bs.bg_color = Color("167b57") if active else Color("24434b")
-		bs.corner_radius_top_left = 8
-		bs.corner_radius_top_right = 8
-		bs.corner_radius_bottom_left = 8
-		bs.corner_radius_bottom_right = 8
+		bs.bg_color = Color(0.12, 0.52, 0.29) if active else Color(0.15, 0.24, 0.29)
+		bs.corner_radius_top_left = 14
+		bs.corner_radius_top_right = 14
+		bs.corner_radius_bottom_left = 14
+		bs.corner_radius_bottom_right = 14
 		bs.border_color = Color(1, 1, 1, 0.35)
 		bs.set_border_width_all(2)
 		bs.content_margin_top = 4
@@ -340,7 +340,7 @@ func _build_vehicles_section(parent: Control) -> void:
 	panel.position = Vector2(-520, 210)
 	panel.size = Vector2(500, 420)
 	var style := StyleBoxFlat.new()
-	style.bg_color = Color("142b32")
+	style.bg_color = Color(0.08, 0.09, 0.12, 0.95)
 	style.corner_radius_top_left = 12
 	style.corner_radius_top_right = 12
 	style.corner_radius_bottom_left = 12
@@ -419,7 +419,7 @@ func _build_upgrades_section(parent: Control) -> void:
 	panel.position = Vector2(-550, 210)
 	panel.size = Vector2(1100, 410)
 	var style := StyleBoxFlat.new()
-	style.bg_color = Color("142b32")
+	style.bg_color = Color(0.06, 0.07, 0.10, 0.97)
 	style.corner_radius_top_left = 12
 	style.corner_radius_top_right = 12
 	style.corner_radius_bottom_left = 12
@@ -463,11 +463,11 @@ func _build_row(track: String) -> PanelContainer:
 	panel.custom_minimum_size = Vector2(1100, 120)
 	# Opaque dark panel so the street behind never bleeds through the text.
 	var style := StyleBoxFlat.new()
-	style.bg_color = Color("142b32")
-	style.corner_radius_top_left = 8
-	style.corner_radius_top_right = 8
-	style.corner_radius_bottom_left = 8
-	style.corner_radius_bottom_right = 8
+	style.bg_color = Color(0.08, 0.09, 0.12, 0.95)
+	style.corner_radius_top_left = 14
+	style.corner_radius_top_right = 14
+	style.corner_radius_bottom_left = 14
+	style.corner_radius_bottom_right = 14
 	panel.add_theme_stylebox_override("panel", style)
 	var margin := MarginContainer.new()
 	margin.add_theme_constant_override("margin_left", 14)

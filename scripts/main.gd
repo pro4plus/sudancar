@@ -266,7 +266,7 @@ func _ready() -> void:
 	# (~31% at a standstill) with ~19 m of road visible ahead. FIXES6:
 	# zoom 1.4 -> 1.3 (a touch further back). The HUD is a CanvasLayer
 	# and the garage has its own camera, so neither is affected.
-	camera.zoom = Vector2(1.15, 1.15) # FIXES6 (2026-12-06, user: "after the camera a little"): was 1.4 - a touch further back so a little more road is visible ahead; the truck is still big and clear
+	camera.zoom = Vector2(1.3, 1.3) # FIXES6 (2026-12-06, user: "after the camera a little"): was 1.4 - a touch further back so a little more road is visible ahead; the truck is still big and clear
 	camera.global_position = Vector2(180, -145)
 	add_child(camera)
 	camera.make_current()
@@ -425,13 +425,14 @@ func _process(delta: float) -> void:
 	if get_tree().paused:
 		return
 	if not game_over:
-		var target: Vector2 = vehicle.chassis.global_position + Vector2(150.0 + clampf(vehicle.chassis.linear_velocity.x * 0.22, -70.0, 170.0), -70.0)
+		var lookahead: float = 150.0 + clampf(vehicle.chassis.linear_velocity.x * 0.15, -100.0, 110.0)
+		var target: Vector2 = vehicle.chassis.global_position + Vector2(lookahead, -65)
 		camera.global_position = camera.global_position.lerp(
 			target, 1.0 - exp(-6.0 * delta))
 		# Stage 7: camera shake decays after a crash / hard landing.
 		if _shake > 0.0:
 			_shake = maxf(0.0, _shake - delta * 1.6)
-			camera.offset = Vector2(randf_range(-1.0, 1.0), randf_range(-1.0, 1.0)) * _shake * _shake * 5.0
+			camera.offset = Vector2(randf_range(-1.0, 1.0), randf_range(-1.0, 1.0)) * _shake * _shake * 14.0
 		elif camera.offset != Vector2.ZERO:
 			camera.offset = Vector2.ZERO
 		max_x = maxf(max_x, vehicle.chassis.global_position.x)
@@ -442,7 +443,7 @@ func _process(delta: float) -> void:
 		collectibles.check_pickups(vehicle.chassis.global_position)
 		# FIXES4 — RPM for the HUD dial: idle ~0.22, rising with speed,
 		# a blip while the throttle (gas or reverse) is held at low speed.
-		var speed_frac: float = clampf(speed_kmh / 90.0, 0.0, 1.0)
+		var speed_frac: float = clampf(speed_kmh / 110.0, 0.0, 1.0)
 		var want_gas: bool = vehicle.gas or vehicle.auto_gas or vehicle.reverse \
 			or Input.is_key_pressed(KEY_RIGHT) or Input.is_key_pressed(KEY_UP)
 		var rpm_frac: float = clampf(0.22 + 0.78 * speed_frac \

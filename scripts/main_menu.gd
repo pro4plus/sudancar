@@ -77,19 +77,15 @@ func _on_audio_settings_changed(muted_value: bool, volume_value: float) -> void:
 func _apply_opaque_style(btn: Button, bg: Color) -> void:
 	var box := StyleBoxFlat.new()
 	box.bg_color = bg
-	box.corner_radius_top_left = 16
-	box.corner_radius_top_right = 16
-	box.corner_radius_bottom_left = 16
-	box.corner_radius_bottom_right = 16
+	box.corner_radius_top_left = 14
+	box.corner_radius_top_right = 14
+	box.corner_radius_bottom_left = 14
+	box.corner_radius_bottom_right = 14
 	box.border_color = Color(1, 1, 1, 0.35)
 	box.set_border_width_all(2)
 	btn.add_theme_stylebox_override("normal", box)
-	var hover := box.duplicate() as StyleBoxFlat
-	hover.bg_color = bg.lightened(0.12)
-	var pressed := box.duplicate() as StyleBoxFlat
-	pressed.bg_color = bg.darkened(0.20)
-	btn.add_theme_stylebox_override("hover", hover)
-	btn.add_theme_stylebox_override("pressed", pressed)
+	btn.add_theme_stylebox_override("hover", box)
+	btn.add_theme_stylebox_override("pressed", box)
 	btn.add_theme_stylebox_override("disabled", box)
 	btn.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
 
@@ -130,7 +126,7 @@ func _build_ui() -> void:
 	band.set_anchors_preset(Control.PRESET_CENTER_TOP)
 	band.position = Vector2(-640, 16)
 	band.size = Vector2(1280, 190)
-	band.color = Color(0.05, 0.12, 0.15, 0.85)
+	band.color = Color(0.05, 0.08, 0.12, 0.45)
 	ui.add_child(band)
 
 	var title := _make_label("مشوار السودان", 64, true)
@@ -159,7 +155,7 @@ func _build_ui() -> void:
 	card.position = Vector2(720, 208)
 	card.size = Vector2(540, 496)
 	var card_style := StyleBoxFlat.new()
-	card_style.bg_color = Color("142b32")
+	card_style.bg_color = Color(0.07, 0.08, 0.11, 0.96)
 	card_style.corner_radius_top_left = 16
 	card_style.corner_radius_top_right = 16
 	card_style.corner_radius_bottom_left = 16
@@ -184,7 +180,7 @@ func _build_ui() -> void:
 	play_btn.focus_mode = Control.FOCUS_NONE
 	play_btn.add_theme_font_override("font", load("res://assets/fonts/NotoSansArabic-Bold.ttf"))
 	play_btn.add_theme_font_size_override("font_size", 40)
-	_apply_opaque_style(play_btn, Color("167b57"))
+	_apply_opaque_style(play_btn, Color(0.12, 0.52, 0.29))
 	play_btn.custom_minimum_size = Vector2(0, 64)
 	play_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	play_btn.pressed.connect(_on_play_pressed)
@@ -197,7 +193,7 @@ func _build_ui() -> void:
 	garage_btn.focus_mode = Control.FOCUS_NONE
 	garage_btn.add_theme_font_override("font", load("res://assets/fonts/NotoSansArabic-Bold.ttf"))
 	garage_btn.add_theme_font_size_override("font_size", 32)
-	_apply_opaque_style(garage_btn, Color("24434b"))
+	_apply_opaque_style(garage_btn, Color(0.15, 0.24, 0.29))
 	garage_btn.custom_minimum_size = Vector2(0, 52)
 	garage_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	garage_btn.pressed.connect(_on_garage_pressed)
@@ -224,11 +220,11 @@ func _build_ui() -> void:
 		env_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		env_btn.disabled = env_id == save.selected_environment
 		var ebox := StyleBoxFlat.new()
-		ebox.bg_color = Color("167b57") if env_id == save.selected_environment else Color("24434b")
-		ebox.corner_radius_top_left = 16
-		ebox.corner_radius_top_right = 16
-		ebox.corner_radius_bottom_left = 16
-		ebox.corner_radius_bottom_right = 16
+		ebox.bg_color = Color(0.12, 0.52, 0.29) if env_id == save.selected_environment else Color(0.15, 0.24, 0.29)
+		ebox.corner_radius_top_left = 14
+		ebox.corner_radius_top_right = 14
+		ebox.corner_radius_bottom_left = 14
+		ebox.corner_radius_bottom_right = 14
 		ebox.border_color = Color(1, 1, 1, 0.35)
 		ebox.set_border_width_all(2)
 		env_btn.add_theme_stylebox_override("normal", ebox)
@@ -256,7 +252,7 @@ func _build_ui() -> void:
 	_mute_btn.focus_mode = Control.FOCUS_NONE
 	_mute_btn.add_theme_font_override("font", load("res://assets/fonts/NotoSansArabic-Bold.ttf"))
 	_mute_btn.add_theme_font_size_override("font_size", 24)
-	_apply_opaque_style(_mute_btn, Color("24434b"))
+	_apply_opaque_style(_mute_btn, Color(0.15, 0.24, 0.29))
 	_mute_btn.custom_minimum_size = Vector2(0, 44)
 	_mute_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_mute_btn.pressed.connect(func() -> void: audio.toggle_muted())
