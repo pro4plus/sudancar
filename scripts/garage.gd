@@ -597,7 +597,8 @@ func _refresh_ui() -> void:
 			pip.color = Color(1.0, 0.85, 0.30) if i < level else Color(0.25, 0.25, 0.25)
 		(row["level"] as Label).text = "%d من 5" % level
 		(row["effect"] as Label).text = Upgrades.effect_text_for(
-			track, level, sel_cfg.ENGINE_TORQUE, sel_cfg.FUEL_TANK_BASE)
+			track, level, sel_cfg.ENGINE_TORQUE, sel_cfg.FUEL_TANK_BASE,
+			sel_cfg.WHEEL_FRICTION)
 		var btn: Button = row["button"]
 		if level >= Upgrades.MAX_LEVEL:
 			btn.text = "المستوى الأقصى"
@@ -1025,7 +1026,7 @@ func _run_vehicle_test_c() -> void:
 		get_tree().quit()
 		return
 
-	save.total_coins = 8000
+	save.total_coins = 5000
 	save.owned_vehicles = ["hilux"]
 	save.selected_vehicle = "hilux"
 	save.save_to_disk()

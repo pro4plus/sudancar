@@ -224,6 +224,8 @@ var _distance_label: Label
 var _remain_label: Label
 var _coin_label: Label
 var _coin_pop_timer := 0.0
+var _stunt_label: Label
+var _stunt_toast_timer := 0.0
 var _fuel_icon: Sprite2D
 var _fuel_bg: ColorRect
 var _fuel_fg: ColorRect
@@ -232,6 +234,7 @@ var _pause_overlay: Control
 var _mute_btn: Button
 var _vol_slider: HSlider
 var _gameover_overlay: Control
+var _go_title: Label
 var _go_distance: Label
 var _go_coins: Label
 var _go_best: Label
@@ -379,6 +382,14 @@ func _build() -> void:
 	_flip_label.add_theme_color_override("font_color", Color(1.0, 0.35, 0.25))
 	_flip_label.visible = false
 	add_child(_flip_label)
+	_stunt_label = _make_label("", 30, _font_bold)
+	_stunt_label.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	_stunt_label.position = Vector2(-250, 112)
+	_stunt_label.size = Vector2(500, 46)
+	_stunt_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_stunt_label.add_theme_color_override("font_color", Color(1.0, 0.85, 0.30))
+	_stunt_label.visible = false
+	add_child(_stunt_label)
 
 	# --- Bottom-left: BRAKE metal pedal. FIXES6: brake + reverse are
 	# ONE pedal now (HCR) — pressing brake at a standstill reverses,
@@ -500,9 +511,9 @@ func _build_gameover_overlay() -> void:
 	add_child(_gameover_overlay)
 	_gameover_overlay.add_child(_overlay_dim())
 	var box := _overlay_panel(_gameover_overlay, Vector2(560, 420))
-	var title := _make_label("انتهت الجولة!", 36, _font_bold)
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	box.add_child(title)
+	_go_title = _make_label("انتهت الجولة!", 36, _font_bold)
+	_go_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	box.add_child(_go_title)
 	_go_distance = _make_label("المسافة: 0 م", 28, _font_bold)
 	_go_distance.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	box.add_child(_go_distance)
@@ -561,6 +572,11 @@ func _build_finish_overlay() -> void:
 
 func _process(delta: float) -> void:
 	_hud_draw_elapsed += delta
+	if _stunt_toast_timer > 0.0:
+		_stunt_toast_timer = maxf(0.0, _stunt_toast_timer - delta)
+		_stunt_label.modulate.a = clampf(_stunt_toast_timer / 0.3, 0.0, 1.0)
+		if _stunt_toast_timer <= 0.0:
+			_stunt_label.visible = false
 	# Coin counter pop: brief scale-up after a pickup.
 	if _coin_pop_timer > 0.0:
 		_coin_pop_timer -= delta
@@ -601,12 +617,27 @@ func update_hud(distance_m: float, speed_kmh: float, coins: int, fuel_frac: floa
 func set_flip_visible(value: bool) -> void:
 	_flip_label.visible = value
 
+func show_stunt_bonus(amount: int, flip_number: int) -> void:
+	_stunt_label.text = "مكافأة حركة مذهلة: +%d" % amount if flip_number == 1 \
+		else "انقلاب %d! مكافأة +%d" % [flip_number, amount]
+	_stunt_label.modulate = Color.WHITE
+	_stunt_label.visible = true
+	_stunt_toast_timer = 1.35
+
 func show_pause(value: bool) -> void:
 	_pause_overlay.visible = value
 	if value:
 		_refresh_audio_controls()
 
-func show_game_over(distance_m: float, coins: int, best_m: float, total_coins: int, is_new_best: bool) -> void:
+func show_game_over(distance_m: float, coins: int, best_m: float,
+		total_coins: int, is_new_best: bool, reason: String = "") -> void:
+	match reason:
+		"flip":
+			_go_title.text = "انقلبت السيارة!"
+		"fuel":
+			_go_title.text = "نفد الوقود!"
+		_:
+			_go_title.text = "انتهت الجولة!"
 	_go_distance.text = "المسافة: %d م" % int(distance_m)
 	_go_coins.text = "العملات: %d" % coins
 	_go_best.text = "أفضل مسافة: %d م" % int(best_m)
@@ -626,3 +657,5 @@ func hide_overlays() -> void:
 	_pause_overlay.visible = false
 	_gameover_overlay.visible = false
 	_finish_overlay.visible = false
+	_stunt_label.visible = false
+	_stunt_toast_timer = 0.0
