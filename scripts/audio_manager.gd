@@ -212,7 +212,9 @@ func set_engine_vehicle(vehicle_id: String) -> void:
 	_engine_wanted = false
 	_stop_engine_player()
 	_engine_class = str(ENGINE_CLASS_FOR_VEHICLE.get(vehicle_id, "hilux"))
-	var stream_path: String = str(ENGINE_STREAMS.get(_engine_class, ENGINE_STREAMS["hilux"]))
+	var stream_path: String = "res://audio/engine_arcade_%s.wav" % vehicle_id
+	if not ResourceLoader.exists(stream_path):
+		stream_path = str(ENGINE_STREAMS.get(_engine_class, ENGINE_STREAMS["hilux"]))
 	if stream_path != _engine_stream_path:
 		_engine_stream_path = stream_path
 		_set_engine_loop(_engine_player, stream_path)
@@ -226,7 +228,7 @@ func update_engine(speed_frac: float, gas: bool, enabled: bool, delta: float) ->
 		return
 	if muted:
 		return
-	var want: bool = enabled and (gas or speed_frac > 0.03)
+	var want: bool = enabled
 	if not want:
 		_engine_wanted = false
 		_stop_engine_player()
@@ -234,12 +236,11 @@ func update_engine(speed_frac: float, gas: bool, enabled: bool, delta: float) ->
 	_engine_wanted = true
 	if _engine_player == null:
 		return
-	var pitch: float = _engine_base_pitch * (0.88 + 0.45 * clampf(speed_frac, 0.0, 1.0))
-	if gas:
-		pitch *= 1.06
-	_engine_player.pitch_scale = pitch
-	_engine_player.volume_db = lerpf(-20.0, -9.0, clampf(speed_frac, 0.0, 1.0)) \
-		+ (1.5 if gas else 0.0)
+	var rev: float = clampf(speed_frac + (0.23 if gas else 0.0), 0.0, 1.0)
+	var pitch: float = lerpf(0.85, 2.45, rev)
+	var blend: float = 1.0 - exp(-8.0 * delta)
+	_engine_player.pitch_scale = lerpf(_engine_player.pitch_scale, pitch, blend)
+	_engine_player.volume_db = lerpf(_engine_player.volume_db, lerpf(-23.0, -8.0, rev) + (3.0 if gas else 0.0), blend)
 	if not _engine_player.playing:
 		_engine_player.play()
 		if not _engine_started_logged:

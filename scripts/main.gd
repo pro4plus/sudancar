@@ -440,7 +440,7 @@ func _process(delta: float) -> void:
 		speed_kmh = absf(vehicle.chassis.linear_velocity.x) \
 			* TerrainGenerator.METERS_PER_PX * 3.6
 		_update_fuel(delta)
-		collectibles.check_pickups(vehicle.chassis.global_position)
+		collectibles.check_pickups(vehicle)
 		# FIXES4 — RPM for the HUD dial: idle ~0.22, rising with speed,
 		# a blip while the throttle (gas or reverse) is held at low speed.
 		var speed_frac: float = clampf(speed_kmh / 110.0, 0.0, 1.0)
@@ -452,7 +452,8 @@ func _process(delta: float) -> void:
 		# Stage 7: engine hum follows speed + throttle (silent when the
 		# tank is empty); dust follows the wheels; a landing after air
 		# time puffs dust, thuds when hard, and shakes the camera a little.
-		audio.update_engine(speed_frac, want_gas, fuel > 0.0, delta)
+		var wheel_rpm: float = absf(vehicle.rear_wheel.angular_velocity) * vehicle.cfg.WHEEL_RADIUS / vehicle.max_speed_px
+		audio.update_engine(clampf(maxf(wheel_rpm, speed_kmh / (vehicle.max_speed_px * TerrainGenerator.METERS_PER_PX * 3.6)), 0.0, 1.0), want_gas, fuel > 0.0, delta)
 		var airborne: bool = vehicle.rear_wheel.get_contact_count() == 0 \
 			and vehicle.front_wheel.get_contact_count() == 0
 		# FIXES2: street air tracking (autotest): count + time every

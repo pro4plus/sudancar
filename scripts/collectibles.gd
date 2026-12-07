@@ -170,12 +170,31 @@ func _process(delta: float) -> void:
 			node.queue_free()
 			_sparkles.remove_at(i)
 
-func check_pickups(truck_pos: Vector2) -> void:
+# Test the actual rotated chassis rectangles and both wheel circles.
+func _touches_vehicle(vehicle: VehicleController, point: Vector2, radius: float) -> bool:
+	for body in [vehicle.chassis, vehicle.rear_wheel, vehicle.front_wheel]:
+		for child in body.get_children():
+			if not child is CollisionShape2D:
+				continue
+			var col := child as CollisionShape2D
+			var local_point: Vector2 = col.to_local(point)
+			if col.shape is RectangleShape2D:
+				var half: Vector2 = (col.shape as RectangleShape2D).size * 0.5
+				var nearest := Vector2(clampf(local_point.x, -half.x, half.x), clampf(local_point.y, -half.y, half.y))
+				if local_point.distance_squared_to(nearest) <= radius * radius:
+					return true
+			elif col.shape is CircleShape2D:
+				var reach: float = (col.shape as CircleShape2D).radius + radius
+				if local_point.length_squared() <= reach * reach:
+					return true
+	return false
+
+func check_pickups(vehicle: VehicleController) -> void:
 	for c in _coins:
 		if c["taken"]:
 			continue
 		var node: Node2D = c["node"]
-		if truck_pos.distance_to(node.global_position) < COIN_RADIUS:
+		if absf(vehicle.chassis.global_position.x - node.global_position.x) < 450.0 and _touches_vehicle(vehicle, node.global_position, 35.0):
 			c["taken"] = true
 			node.visible = false
 			coins_collected += 1
@@ -185,7 +204,7 @@ func check_pickups(truck_pos: Vector2) -> void:
 		if c["taken"]:
 			continue
 		var node: Node2D = c["node"]
-		if truck_pos.distance_to(node.global_position) < FUEL_RADIUS:
+		if absf(vehicle.chassis.global_position.x - node.global_position.x) < 450.0 and _touches_vehicle(vehicle, node.global_position, 30.0):
 			c["taken"] = true
 			node.visible = false
 			_spawn_sparkle(node.global_position, Color(1.0, 0.35, 0.20))
