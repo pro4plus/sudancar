@@ -28,7 +28,6 @@ const FUEL_DRAIN_CLIMB := 0.4
 # The road is ~3020 m long; the last fuel can is at 2550 m and a full
 # tank covers ~540 m, so the finish is reachable on one tank from it.
 const FINISH_DISTANCE_M := 3000.0
-const FLIP_BONUS_COINS := 25
 
 var fuel_max := 100.0 # set in _ready from the saved fuel upgrade level
 
@@ -99,7 +98,6 @@ var max_x := 0.0
 var dist_m := 0.0
 var speed_kmh := 0.0
 var fuel := 100.0 # set to fuel_max in _ready
-var stunt_bonus_coins := 0
 var flip_timer := 0.0
 var game_over := false
 var paused := false
@@ -427,9 +425,10 @@ func _process(delta: float) -> void:
 	if get_tree().paused:
 		return
 	if not game_over:
-		var target: Vector2 = vehicle.chassis.global_position + Vector2(180, -50)
+		var lookahead: float = 150.0 + clampf(vehicle.chassis.linear_velocity.x * 0.15, -100.0, 110.0)
+		var target: Vector2 = vehicle.chassis.global_position + Vector2(lookahead, -65)
 		camera.global_position = camera.global_position.lerp(
-			target, 1.0 - exp(-5.0 * delta))
+			target, 1.0 - exp(-6.0 * delta))
 		# Stage 7: camera shake decays after a crash / hard landing.
 		if _shake > 0.0:
 			_shake = maxf(0.0, _shake - delta * 1.6)
@@ -441,27 +440,20 @@ func _process(delta: float) -> void:
 		speed_kmh = absf(vehicle.chassis.linear_velocity.x) \
 			* TerrainGenerator.METERS_PER_PX * 3.6
 		_update_fuel(delta)
-		collectibles.check_pickups(vehicle.chassis.global_position)
+		collectibles.check_pickups(vehicle)
 		# FIXES4 — RPM for the HUD dial: idle ~0.22, rising with speed,
 		# a blip while the throttle (gas or reverse) is held at low speed.
-		var speed_frac: float = clampf(speed_kmh / 90.0, 0.0, 1.0)
+		var speed_frac: float = clampf(speed_kmh / 110.0, 0.0, 1.0)
 		var want_gas: bool = vehicle.gas or vehicle.auto_gas or vehicle.reverse \
 			or Input.is_key_pressed(KEY_RIGHT) or Input.is_key_pressed(KEY_UP)
 		var rpm_frac: float = clampf(0.22 + 0.78 * speed_frac \
 			+ (0.12 if want_gas and speed_frac < 0.5 else 0.0), 0.0, 1.0)
-		hud.update_hud(dist_m, speed_kmh,
-			collectibles.coins_collected + stunt_bonus_coins,
-			fuel / fuel_max, rpm_frac, FINISH_DISTANCE_M)
+		hud.update_hud(dist_m, speed_kmh, collectibles.coins_collected, fuel / fuel_max, rpm_frac, FINISH_DISTANCE_M)
 		# Stage 7: engine hum follows speed + throttle (silent when the
 		# tank is empty); dust follows the wheels; a landing after air
 		# time puffs dust, thuds when hard, and shakes the camera a little.
-		var top_speed_px: float = maxf(vehicle.max_speed_px, 1.0)
-		var wheel_rpm: float = absf(vehicle.rear_wheel.angular_velocity) \
-			* maxf(vehicle.cfg.WHEEL_RADIUS, 0.0) / top_speed_px
-		var engine_speed_frac: float = maxf(wheel_rpm, speed_kmh \
-			/ (top_speed_px * TerrainGenerator.METERS_PER_PX * 3.6))
-		audio.update_engine(clampf(engine_speed_frac, 0.0, 1.0),
-			want_gas, fuel > 0.0, delta)
+		var wheel_rpm: float = absf(vehicle.rear_wheel.angular_velocity) * vehicle.cfg.WHEEL_RADIUS / vehicle.max_speed_px
+		audio.update_engine(clampf(maxf(wheel_rpm, speed_kmh / (vehicle.max_speed_px * TerrainGenerator.METERS_PER_PX * 3.6)), 0.0, 1.0), want_gas, fuel > 0.0, delta)
 		var airborne: bool = vehicle.rear_wheel.get_contact_count() == 0 \
 			and vehicle.front_wheel.get_contact_count() == 0
 		# FIXES2: street air tracking (autotest): count + time every
@@ -513,9 +505,6 @@ func _process(delta: float) -> void:
 			if absf(_air_rot_acc) >= TAU and not _flip_done_this_flight:
 				_flip_done_this_flight = true
 				_flips += 1
-				stunt_bonus_coins += FLIP_BONUS_COINS
-				audio.play_coin()
-				hud.show_stunt_bonus(FLIP_BONUS_COINS, _flips)
 				print("[FLIP] completed 360 deg rotation in the air (t=%.1fs dist=%.1fm)" % [test_time, dist_m])
 		else:
 			_air_rot_acc = 0.0
@@ -668,7 +657,6 @@ func restart_run() -> void:
 	flip_timer = 0.0
 	game_over = false
 	_banked = false
-	stunt_bonus_coins = 0
 	fuel = fuel_max
 	max_x = start_x
 	dist_m = 0.0
@@ -685,7 +673,7 @@ func restart_run() -> void:
 # — game over, manual restart, or quitting to the menu. Best distance is
 # updated on game over only.
 func _bank_run_coins() -> void:
-	var run_coins: int = collectibles.coins_collected + stunt_bonus_coins
+	var run_coins: int = collectibles.coins_collected
 	if run_coins > 0 and not _banked:
 		save.total_coins += run_coins
 		_banked = true
@@ -711,7 +699,7 @@ func _finish_run() -> void:
 	vehicle.chassis.freeze = true
 	vehicle.rear_wheel.freeze = true
 	vehicle.front_wheel.freeze = true
-	var run_coins: int = collectibles.coins_collected + stunt_bonus_coins
+	var run_coins: int = collectibles.coins_collected
 	_bank_run_coins()
 	var is_new_best: bool = dist_m > save.best_distance_m
 	if is_new_best:
@@ -736,7 +724,7 @@ func _end_run(reason: String) -> void:
 		audio.play_crash()
 		_shake = 1.0
 	audio.play_gameover()
-	var run_coins: int = collectibles.coins_collected + stunt_bonus_coins
+	var run_coins: int = collectibles.coins_collected
 	_bank_run_coins()
 	var is_new_best: bool = dist_m > save.best_distance_m
 	if is_new_best:
@@ -744,7 +732,7 @@ func _end_run(reason: String) -> void:
 	save.save_to_disk()
 	hud.set_flip_visible(false)
 	hud.show_game_over(dist_m, run_coins, save.best_distance_m,
-		save.total_coins, is_new_best, reason)
+		save.total_coins, is_new_best)
 	print("[GAMEOVER] reason=%s dist=%.1fm coins=%d best=%.1fm total=%d new_best=%s" % [
 		reason, dist_m, run_coins, save.best_distance_m, save.total_coins, str(is_new_best)])
 

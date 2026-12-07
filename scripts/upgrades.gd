@@ -72,8 +72,7 @@ static func tire_friction(level: int) -> float:
 # Stage 5: effect_text_for() takes the SELECTED vehicle's base values so
 # the garage shows that vehicle's real numbers (the vans have different
 # base torque and tank size from the Hilux).
-static func effect_text_for(track: String, level: int, base_torque: float,
-		base_fuel: float, base_friction: float = 1.0) -> String:
+static func effect_text_for(track: String, level: int, base_torque: float, base_fuel: float) -> String:
 	match track:
 		"engine":
 			if level >= MAX_LEVEL:
@@ -85,10 +84,8 @@ static func effect_text_for(track: String, level: int, base_torque: float,
 			return "سعة الخزان: %d إلى %d" % [int(fuel_capacity_for(base_fuel, level)), int(fuel_capacity_for(base_fuel, level + 1))]
 		"tires":
 			if level >= MAX_LEVEL:
-				return "التماسك: %.2f (الأقصى)" % tire_friction_for(base_friction, level)
-			return "التماسك: %.2f إلى %.2f" % [
-				tire_friction_for(base_friction, level),
-				tire_friction_for(base_friction, level + 1)]
+				return "التماسك: %.2f (الأقصى)" % tire_friction(level)
+			return "التماسك: %.2f إلى %.2f" % [tire_friction(level), tire_friction(level + 1)]
 	return ""
 
 static func effect_text(track: String, level: int) -> String:

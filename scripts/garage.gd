@@ -301,11 +301,11 @@ func _make_tab_button(text: String) -> Button:
 func _style_tab(btn: Button, active: bool) -> void:
 	for state in ["normal", "hover", "pressed", "disabled"]:
 		var bs := StyleBoxFlat.new()
-		bs.bg_color = Color(0.10, 0.42, 0.22) if active else Color(0.13, 0.16, 0.24)
-		bs.corner_radius_top_left = 8
-		bs.corner_radius_top_right = 8
-		bs.corner_radius_bottom_left = 8
-		bs.corner_radius_bottom_right = 8
+		bs.bg_color = Color(0.12, 0.52, 0.29) if active else Color(0.15, 0.24, 0.29)
+		bs.corner_radius_top_left = 14
+		bs.corner_radius_top_right = 14
+		bs.corner_radius_bottom_left = 14
+		bs.corner_radius_bottom_right = 14
 		bs.border_color = Color(1, 1, 1, 0.35)
 		bs.set_border_width_all(2)
 		bs.content_margin_top = 4
@@ -464,10 +464,10 @@ func _build_row(track: String) -> PanelContainer:
 	# Opaque dark panel so the street behind never bleeds through the text.
 	var style := StyleBoxFlat.new()
 	style.bg_color = Color(0.08, 0.09, 0.12, 0.95)
-	style.corner_radius_top_left = 8
-	style.corner_radius_top_right = 8
-	style.corner_radius_bottom_left = 8
-	style.corner_radius_bottom_right = 8
+	style.corner_radius_top_left = 14
+	style.corner_radius_top_right = 14
+	style.corner_radius_bottom_left = 14
+	style.corner_radius_bottom_right = 14
 	panel.add_theme_stylebox_override("panel", style)
 	var margin := MarginContainer.new()
 	margin.add_theme_constant_override("margin_left", 14)
@@ -597,8 +597,7 @@ func _refresh_ui() -> void:
 			pip.color = Color(1.0, 0.85, 0.30) if i < level else Color(0.25, 0.25, 0.25)
 		(row["level"] as Label).text = "%d من 5" % level
 		(row["effect"] as Label).text = Upgrades.effect_text_for(
-			track, level, sel_cfg.ENGINE_TORQUE, sel_cfg.FUEL_TANK_BASE,
-			sel_cfg.WHEEL_FRICTION)
+			track, level, sel_cfg.ENGINE_TORQUE, sel_cfg.FUEL_TANK_BASE)
 		var btn: Button = row["button"]
 		if level >= Upgrades.MAX_LEVEL:
 			btn.text = "المستوى الأقصى"
@@ -1026,7 +1025,7 @@ func _run_vehicle_test_c() -> void:
 		get_tree().quit()
 		return
 
-	save.total_coins = 5000
+	save.total_coins = 8000
 	save.owned_vehicles = ["hilux"]
 	save.selected_vehicle = "hilux"
 	save.save_to_disk()

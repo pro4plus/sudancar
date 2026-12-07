@@ -40,19 +40,19 @@ const WHEELBASE_PX := 217.2 # distance between pivots in game units (Fix 3)
 # 240k keeps a clearer hierarchy while still climbing the 18 deg hill.)
 const CHASSIS_MASS := 17.0
 const WHEEL_MASS := 3.5
-const ENGINE_TORQUE := 312000 # rear wheel only (RWD) [Fix 3: rescaled from 240000 at wheel r 24.9 to keep force/mass]
+const ENGINE_TORQUE := 577200
 const BRAKE_TORQUE := 120000.0 # both wheels, against rotation
 const AIR_CONTROL_TORQUE := 128000.0 # chassis torque while airborne.
 # Stage 6 tuning: scaled from the Hilux's 150k by mass (17/16) so the
 # rotation rate matches (see hilux_config.gd) — the old 260k (~120
 # deg/s) would flip the van on the new ~0.75 s gap jump.
-const MAX_SPEED_PX := 600.0 # wheel angular-speed cap (~72 km/h at 30 px = 1 m)
-const SUSP_STIFFNESS := 2400.0 # vertical spring
-const SUSP_DAMP_C := 100.0 # vertical damper (Stage 6: was 60 — the light damping let the truck porpoise up the jump ramp, bounce airborne before the lip and stall in a wheelie; 100 keeps the wheels planted. Explicit-force limit is c<240 for a 4 kg wheel, so 100 is stable.)
+const MAX_SPEED_PX := 820.0
+const SUSP_STIFFNESS := 2300.0
+const SUSP_DAMP_C := 100.0
 const SUSP_TRAVEL := 45.0 # FIXES4 (2026-12-06): was 70 — the long droop let the wheels track the ground down the far side of a crest, so the car never left the ground (street max_air 0.01-0.03 s). At 45 px the wheels run out of travel sooner and the car leaves as one unit; still > the 25 px pothole droop and > the 24 px max landing compression measured on the test track, so potholes and landings are unaffected. Max spring yank on the chassis also drops from k*70 to k*45.
 const LAT_STIFFNESS := 4000.0 # lateral spring keeping the wheel under its anchor
 const LAT_DAMP_C := 60.0 # lateral damper
-const WHEEL_FRICTION := 1.0 # tyre friction (tire upgrade multiplies this)
+const WHEEL_FRICTION := 1.12
 const CHASSIS_ANGULAR_DAMP := 5.0 # FIXES4-VERIFY (2026-12-06): was 2.0 (PDF).
 # At 2.0 the van got STUCK on the test track (reproduced 3x: 183.2 m /
 # 30.8 s, max_air_rot 99 deg): it crosses the jump lip slowly (~28 km/h)

@@ -41,19 +41,19 @@ const WHEELBASE_PX := 258.7 # distance between pivots in game units (Fix 3)
 # is still the slowest climber (force/mass 347 vs the Hilux's 375).
 const CHASSIS_MASS := 20.0
 const WHEEL_MASS := 4.5
-const ENGINE_TORQUE := 322000 # rear wheel only (RWD, as the real van) [Fix 3: rescaled from 300000 at wheel r 29.8 to keep force/mass]
+const ENGINE_TORQUE := 627900
 const BRAKE_TORQUE := 120000.0 # both wheels, against rotation
 const AIR_CONTROL_TORQUE := 150000.0 # chassis torque while airborne.
 # Stage 6 tuning: scaled from the Hilux's 150k by mass (20/16) so the
 # heavier van rotates at a similar rate (see hilux_config.gd) — the old
 # 300k (~120 deg/s) would flip the van on the new ~0.75 s gap jump.
-const MAX_SPEED_PX := 650.0 # wheel angular-speed cap (~78 km/h at 30 px = 1 m)
-const SUSP_STIFFNESS := 2600.0 # vertical spring (heavier body needs a touch more)
-const SUSP_DAMP_C := 100.0 # vertical damper (Stage 6: was 60 — the light damping let the truck porpoise up the jump ramp, bounce airborne before the lip and stall in a wheelie; 100 keeps the wheels planted. Explicit-force limit is c<240 for a 4 kg wheel, so 100 is stable.)
+const MAX_SPEED_PX := 850.0
+const SUSP_STIFFNESS := 2750.0
+const SUSP_DAMP_C := 125.0
 const SUSP_TRAVEL := 45.0 # FIXES4 (2026-12-06): was 70 — the long droop let the wheels track the ground down the far side of a crest, so the car never left the ground (street max_air 0.01-0.03 s). At 45 px the wheels run out of travel sooner and the car leaves as one unit; still > the 25 px pothole droop and > the 24 px max landing compression measured on the test track, so potholes and landings are unaffected. Max spring yank on the chassis also drops from k*70 to k*45.
 const LAT_STIFFNESS := 4000.0 # lateral spring keeping the wheel under its anchor
 const LAT_DAMP_C := 60.0 # lateral damper
-const WHEEL_FRICTION := 1.0 # tyre friction (tire upgrade multiplies this)
+const WHEEL_FRICTION := 1.12
 const CHASSIS_ANGULAR_DAMP := 5.0
 const GRAVITY_SCALE := 0.5 # FIXES5 (2026-12-06): was 1.0 — half gravity for real air (see hilux_config.gd).
 const FUEL_TANK_BASE := 110.0 # base tank (fuel upgrade adds +25/level)

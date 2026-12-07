@@ -5,10 +5,12 @@
 class_name Vehicles
 extends RefCounted
 
-# Stage 6 — debug-only unlock. Production defaults to the real garage
-# economy: earn banknotes, buy a vehicle, then select it. Tests that need
-# the old all-open showcase can opt into it by changing this constant.
-const TEST_UNLOCK_ALL := false
+# Stage 6 — TEST UNLOCK: while this is true, ALL vehicles are selectable
+# in the garage WITHOUT purchase (prices stay visible on the cards, but
+# buying is bypassed). Set it back to false to restore purchase gating —
+# the save file is never touched by the unlock (owned_vehicles stays as
+# saved), so flipping the flag restores the old behaviour exactly.
+const TEST_UNLOCK_ALL := true
 
 # Stage 5C: nine vehicles — the Hilux family first (81 is the original,
 # renamed from "هايلوكس أبيض"; 80/82/83 are the new model-year variants),
