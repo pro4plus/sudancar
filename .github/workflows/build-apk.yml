@@ -61,8 +61,14 @@ jobs:
         run: |
           godot --headless --path . --export-debug "Android" mishwar-sudan-debug.apk
           ls -la
-      - name: Generate debug keystore
-        run: keytool -genkey -v -keystore /tmp/debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+      # Persistent debug keystore: the keystore FILE is committed in the
+      # repo at .github/debug.keystore (a debug key, not a release key).
+      # The earlier approach (base64 in a repo secret) failed: the value
+      # got mangled when pasted and `base64 -d` rejected it (run #18).
+      # A file upload carries the bytes intact; the APK export skips
+      # dot-directories, so the keystore never ships inside the game.
+      - name: Use persistent debug keystore
+        run: cp .github/debug.keystore /tmp/debug.keystore && ls -la /tmp/debug.keystore
       - name: Sign the APK
         run: /usr/local/lib/android/sdk/build-tools/36.0.0/apksigner sign --ks /tmp/debug.keystore --ks-pass pass:android --key-pass pass:android --ks-key-alias androiddebugkey --out mishwar-sudan-debug-signed.apk mishwar-sudan-debug.apk && mv mishwar-sudan-debug-signed.apk mishwar-sudan-debug.apk
       - name: Verify APK
