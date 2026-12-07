@@ -12,6 +12,17 @@
 class_name Hud
 extends CanvasLayer
 
+# ANDROID MENU FIX (2026-12-08, same as main_menu.gd): set the four
+# offsets directly instead of position/size — offsets are relative to
+# the anchor point and stay correct for any viewport size.
+static func _lay(c: Control, preset: Control.LayoutPreset, pos: Vector2, size: Vector2) -> void:
+	c.set_anchors_preset(preset)
+	c.offset_left = pos.x
+	c.offset_top = pos.y
+	c.offset_right = pos.x + size.x
+	c.offset_bottom = pos.y + size.y
+
+
 signal restart_requested
 signal pause_requested
 signal resume_requested
@@ -298,15 +309,11 @@ func _build() -> void:
 		_fuel_icon.position = Vector2(30, 26)
 		add_child(_fuel_icon)
 	_fuel_bg = ColorRect.new()
-	_fuel_bg.set_anchors_preset(Control.PRESET_TOP_LEFT)
-	_fuel_bg.position = Vector2(52, 14)
-	_fuel_bg.size = Vector2(250, 24)
+	_lay(_fuel_bg, Control.PRESET_TOP_LEFT, Vector2(52, 14), Vector2(250, 24))
 	_fuel_bg.color = Color(0, 0, 0, 0.55)
 	add_child(_fuel_bg)
 	_fuel_fg = ColorRect.new()
-	_fuel_fg.set_anchors_preset(Control.PRESET_TOP_LEFT)
-	_fuel_fg.position = Vector2(52, 14)
-	_fuel_fg.size = Vector2(250, 24)
+	_lay(_fuel_fg, Control.PRESET_TOP_LEFT, Vector2(52, 14), Vector2(250, 24))
 	_fuel_fg.color = Color(0.95, 0.55, 0.10)
 	add_child(_fuel_fg)
 	# FIXES4: no "%" text next to the bar — "%" is not guaranteed in
@@ -337,53 +344,39 @@ func _build() -> void:
 
 	# --- Top-centre: big distance, progress bar to the finish, remaining. ---
 	_distance_label = _make_label("المسافة: 0 م", 36, _font_bold)
-	_distance_label.set_anchors_preset(Control.PRESET_CENTER_TOP)
-	_distance_label.position = Vector2(-220, 4)
-	_distance_label.size = Vector2(440, 48)
+	_lay(_distance_label, Control.PRESET_CENTER_TOP, Vector2(-220, 4), Vector2(440, 48))
 	_distance_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	add_child(_distance_label)
 	_progress = FinishProgressBar.new()
 	_progress.setup(_font)
-	_progress.set_anchors_preset(Control.PRESET_CENTER_TOP)
-	_progress.position = Vector2(-220, 56)
-	_progress.size = Vector2(440, 18)
+	_lay(_progress, Control.PRESET_CENTER_TOP, Vector2(-220, 56), Vector2(440, 18))
 	add_child(_progress)
 	_remain_label = _make_label("المتبقي للنهاية: 3000 م", 20, _font)
-	_remain_label.set_anchors_preset(Control.PRESET_CENTER_TOP)
-	_remain_label.position = Vector2(-220, 78)
-	_remain_label.size = Vector2(440, 30)
+	_lay(_remain_label, Control.PRESET_CENTER_TOP, Vector2(-220, 78), Vector2(440, 30))
 	_remain_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	add_child(_remain_label)
 
 	# --- Top-right: pause / restart (unchanged positions, still 56 px). ---
 	var pause_btn := _make_button("إيقاف")
-	pause_btn.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-	pause_btn.position = Vector2(-296, 12)
-	pause_btn.size = Vector2(134, 56)
+	_lay(pause_btn, Control.PRESET_TOP_RIGHT, Vector2(-296, 12), Vector2(134, 56))
 	pause_btn.add_theme_font_size_override("font_size", 28)
 	pause_btn.pressed.connect(func() -> void: pause_requested.emit())
 	add_child(pause_btn)
 
 	var restart_btn := _make_button("إعادة")
-	restart_btn.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-	restart_btn.position = Vector2(-150, 12)
-	restart_btn.size = Vector2(134, 56)
+	_lay(restart_btn, Control.PRESET_TOP_RIGHT, Vector2(-150, 12), Vector2(134, 56))
 	restart_btn.add_theme_font_size_override("font_size", 28)
 	restart_btn.pressed.connect(func() -> void: restart_requested.emit())
 	add_child(restart_btn)
 
 	# Camera zoom: closer (+) and farther (-), under pause / restart.
 	var zoom_in_btn := _make_button("+")
-	zoom_in_btn.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-	zoom_in_btn.position = Vector2(-150, 76)
-	zoom_in_btn.size = Vector2(134, 56)
+	_lay(zoom_in_btn, Control.PRESET_TOP_RIGHT, Vector2(-150, 76), Vector2(134, 56))
 	zoom_in_btn.add_theme_font_size_override("font_size", 34)
 	zoom_in_btn.pressed.connect(func() -> void: zoom_requested.emit(1))
 	add_child(zoom_in_btn)
 	var zoom_out_btn := _make_button("−")
-	zoom_out_btn.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-	zoom_out_btn.position = Vector2(-296, 76)
-	zoom_out_btn.size = Vector2(134, 56)
+	_lay(zoom_out_btn, Control.PRESET_TOP_RIGHT, Vector2(-296, 76), Vector2(134, 56))
 	zoom_out_btn.add_theme_font_size_override("font_size", 34)
 	zoom_out_btn.pressed.connect(func() -> void: zoom_requested.emit(-1))
 	add_child(zoom_out_btn)
@@ -391,9 +384,7 @@ func _build() -> void:
 	# Stage 6: no Latin "R" — no Latin letter is in Noto Sans Arabic, so
 	# the "R" rendered as a tofu box on the phone.
 	_flip_label = _make_label("انقلبت السيارة!\nاضغط زر إعادة", 38, _font_bold)
-	_flip_label.set_anchors_preset(Control.PRESET_CENTER)
-	_flip_label.position = Vector2(-350, -220)
-	_flip_label.size = Vector2(700, 120)
+	_lay(_flip_label, Control.PRESET_CENTER, Vector2(-350, -220), Vector2(700, 120))
 	_flip_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_flip_label.add_theme_color_override("font_color", Color(1.0, 0.35, 0.25))
 	_flip_label.visible = false
@@ -404,9 +395,7 @@ func _build() -> void:
 	# so the separate «للخلف» pedal above it is removed. ---
 	var brake_btn := MetalPedal.new()
 	brake_btn.setup("فرامل", _font_bold, 46, Color(0.85, 0.25, 0.20))
-	brake_btn.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
-	brake_btn.position = Vector2(24, -180)
-	brake_btn.size = Vector2(224, 150)
+	_lay(brake_btn, Control.PRESET_BOTTOM_LEFT, Vector2(24, -180), Vector2(224, 150))
 	brake_btn.button_down.connect(func() -> void: vehicle.set_brake(true))
 	brake_btn.button_up.connect(func() -> void: vehicle.set_brake(false))
 	add_child(brake_btn)
@@ -414,9 +403,7 @@ func _build() -> void:
 	# --- Bottom-right: GAS metal pedal. ---
 	var gas_btn := MetalPedal.new()
 	gas_btn.setup("بنزين", _font_bold, 46, Color(0.25, 0.75, 0.35))
-	gas_btn.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
-	gas_btn.position = Vector2(-248, -180)
-	gas_btn.size = Vector2(224, 150)
+	_lay(gas_btn, Control.PRESET_BOTTOM_RIGHT, Vector2(-248, -180), Vector2(224, 150))
 	gas_btn.button_down.connect(func() -> void: vehicle.set_gas(true))
 	gas_btn.button_up.connect(func() -> void: vehicle.set_gas(false))
 	add_child(gas_btn)
@@ -424,20 +411,14 @@ func _build() -> void:
 	# --- Bottom-centre: speed + RPM dials (HCR-style, between the pedals). ---
 	_speed_dial = DialGauge.new()
 	_speed_dial.setup("السرعة", "110", Color.WHITE, _font, _font_bold)
-	_speed_dial.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
-	_speed_dial.position = Vector2(-150, -156)
-	_speed_dial.size = Vector2(140, 140)
+	_lay(_speed_dial, Control.PRESET_CENTER_BOTTOM, Vector2(-150, -156), Vector2(140, 140))
 	add_child(_speed_dial)
 	_rpm_dial = DialGauge.new()
 	_rpm_dial.setup("المحرك", "8", Color(0.95, 0.30, 0.25), _font, _font_bold)
-	_rpm_dial.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
-	_rpm_dial.position = Vector2(10, -156)
-	_rpm_dial.size = Vector2(140, 140)
+	_lay(_rpm_dial, Control.PRESET_CENTER_BOTTOM, Vector2(10, -156), Vector2(140, 140))
 	add_child(_rpm_dial)
 	_distance_milestone_label = _make_label("", 36, _font_bold)
-	_distance_milestone_label.set_anchors_preset(Control.PRESET_CENTER_TOP)
-	_distance_milestone_label.position = Vector2(-320, 112)
-	_distance_milestone_label.size = Vector2(640, 60)
+	_lay(_distance_milestone_label, Control.PRESET_CENTER_TOP, Vector2(-320, 112), Vector2(640, 60))
 	_distance_milestone_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_distance_milestone_label.add_theme_color_override("font_color", Color(1.0, 0.84, 0.28))
 	_distance_milestone_label.add_theme_color_override("font_outline_color", Color(0.05, 0.06, 0.08, 0.95))
@@ -457,9 +438,7 @@ func _overlay_dim() -> ColorRect:
 
 func _overlay_panel(parent: Control, size: Vector2) -> VBoxContainer:
 	var panel := PanelContainer.new()
-	panel.set_anchors_preset(Control.PRESET_CENTER)
-	panel.position = Vector2(-size.x * 0.5, -size.y * 0.5)
-	panel.size = size
+	_lay(panel, Control.PRESET_CENTER, Vector2(-size.x * 0.5, -size.y * 0.5), size)
 	parent.add_child(panel)
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 10)

@@ -67,3 +67,29 @@ Khaled's `pro4plus/sudancar` repo while keeping his arcade update.
   so it can update a Build 19 install.
 - The old unused `ANDROID_DEBUG_KEYSTORE` secret in mishwar-sudan was not
   carried over; sudancar never had it.
+
+## Menu fix — 2026-12-08 (after the sudancar APK, build-2)
+
+- Phone symptom (his screenshot): the menu showed the street + truck +
+  title + best-distance pill, but NO Play button, garage card, coins
+  pill, sound button, credit or v1.1 label. Same symptom as Build 13.
+- Diagnosis: the code-built UI positions controls with
+  `set_anchors_preset()` + `position`/`size`. Those setters' result
+  depends on the viewport size at call time; on Android the viewport is
+  not final when the menu's `_ready()` runs, so corner-anchored controls
+  land off-screen while centre-anchored ones still render. The sandbox
+  (viewport final at `_ready()`) renders the menu correctly at the
+  phone's aspect, and a headless anchor test confirmed the math — so it
+  is an Android timing issue, not a layout error.
+- Fix: all code-built UI (`main_menu.gd`, `hud.gd`, `garage.gd`,
+  `environment_select.gd`) now sets the four offsets directly
+  (`offset_left/top/right/bottom` relative to the anchor point), which
+  stay correct for any viewport size. The menu additionally re-applies
+  its layout deferred after `_ready()` and on every viewport resize.
+- The menu build also carries a temporary yellow debug overlay
+  (viewport size + each key control's rect) — remove it once the phone
+  menu is confirmed.
+- Validated in the sandbox: menu renders fully at 1024×478 (phone
+  aspect) with correct rects, gameplay HUD renders fully (pedals,
+  pause/restart, dials), garage and environment-select rects all
+  inside the canvas and visible.

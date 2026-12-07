@@ -8,6 +8,20 @@ var save: SaveManager
 var audio: AudioManager
 var _mute_btn: Button
 var _shot_timer := -1.0
+# ANDROID MENU FIX (2026-12-08): on the phone the corner-anchored menu
+# controls (coins pill, sound button, Play, card, credit, v1.1) do not
+# render while the centre-anchored ones (best pill, band, title) do —
+# the same code renders fully in the sandbox at the phone's aspect.
+# Suspect: the viewport size is not final when _ready() runs on Android,
+# so the position/size set at build time bake a stale size. Every menu
+# control is therefore recorded with its layout spec and re-applied from
+# the LIVE viewport size once the tree is idle and on every resize.
+var _ui_specs: Array = []
+var _debug_label: Label
+var _coins_pill: PanelContainer
+var _best_pill: PanelContainer
+var _play_btn: Button
+var _card: PanelContainer
 
 func _ready() -> void:
 	save = SaveManager.new()
@@ -62,6 +76,10 @@ func _ready() -> void:
 	add_child(camera)
 	camera.make_current()
 	_build_ui()
+	get_viewport().size_changed.connect(_relayout_ui)
+	# Deferred re-layout: runs once the tree is idle and the Android
+	# viewport has its final size.
+	_relayout_ui.call_deferred()
 
 func _on_audio_settings_changed(muted_value: bool, volume_value: float) -> void:
 	save.muted = muted_value
@@ -120,9 +138,8 @@ func _build_ui() -> void:
 
 	# --- Top bar: coins pill (left), best distance (centre), sound (right). ---
 	var coins_pill := PanelContainer.new()
-	coins_pill.set_anchors_preset(Control.PRESET_TOP_LEFT)
-	coins_pill.position = Vector2(24, 14)
-	coins_pill.size = Vector2(240, 56)
+	_coins_pill = coins_pill
+	_place(coins_pill, Control.PRESET_TOP_LEFT, Vector2(24, 14), Vector2(240, 56))
 	coins_pill.add_theme_stylebox_override("panel", _pill_style())
 	ui.add_child(coins_pill)
 	var coins_row := HBoxContainer.new()
@@ -144,9 +161,8 @@ func _build_ui() -> void:
 	coins_row.add_child(coins_label)
 
 	var best_pill := PanelContainer.new()
-	best_pill.set_anchors_preset(Control.PRESET_CENTER_TOP)
-	best_pill.position = Vector2(-180, 14)
-	best_pill.size = Vector2(360, 56)
+	_best_pill = best_pill
+	_place(best_pill, Control.PRESET_CENTER_TOP, Vector2(-180, 14), Vector2(360, 56))
 	best_pill.add_theme_stylebox_override("panel", _pill_style())
 	ui.add_child(best_pill)
 	var best_label := _make_label("أفضل مسافة: %d م" % int(save.best_distance_m), 26, true)
@@ -158,9 +174,7 @@ func _build_ui() -> void:
 	_mute_btn.add_theme_font_override("font", load("res://assets/fonts/NotoSansArabic-Bold.ttf"))
 	_mute_btn.add_theme_font_size_override("font_size", 24)
 	_apply_opaque_style(_mute_btn, Color(0.13, 0.16, 0.24))
-	_mute_btn.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-	_mute_btn.position = Vector2(-224, 14)
-	_mute_btn.size = Vector2(200, 56)
+	_place(_mute_btn, Control.PRESET_TOP_RIGHT, Vector2(-224, 14), Vector2(200, 56))
 	_mute_btn.pressed.connect(func() -> void: audio.toggle_muted())
 	audio.bind_click(_mute_btn)
 	ui.add_child(_mute_btn)
@@ -169,46 +183,38 @@ func _build_ui() -> void:
 	# Dark band behind the title + subtitle so they read over the sky
 	# and the shop signs, without hiding the street below.
 	var band := ColorRect.new()
-	band.set_anchors_preset(Control.PRESET_CENTER_TOP)
-	band.position = Vector2(-640, 92)
-	band.size = Vector2(1280, 150)
+	_place(band, Control.PRESET_CENTER_TOP, Vector2(-640, 92), Vector2(1280, 150))
 	band.color = Color(0.05, 0.08, 0.12, 0.45)
 	ui.add_child(band)
 
 	var title := _make_label("مشوار السودان", 64, true)
-	title.set_anchors_preset(Control.PRESET_CENTER_TOP)
-	title.position = Vector2(-400, 104)
-	title.size = Vector2(800, 90)
+	_place(title, Control.PRESET_CENTER_TOP, Vector2(-400, 104), Vector2(800, 90))
 	ui.add_child(title)
 
 	var subtitle := _make_label("لعبة قيادة سودانية", 28, false)
-	subtitle.set_anchors_preset(Control.PRESET_CENTER_TOP)
-	subtitle.position = Vector2(-400, 196)
-	subtitle.size = Vector2(800, 44)
+	_place(subtitle, Control.PRESET_CENTER_TOP, Vector2(-400, 196), Vector2(800, 44))
 	ui.add_child(subtitle)
 
 	# --- Bottom-left: big green Play. ---
 	var play_btn := Button.new()
+	_play_btn = play_btn
 	play_btn.text = "العب"
 	play_btn.focus_mode = Control.FOCUS_NONE
 	play_btn.add_theme_font_override("font", load("res://assets/fonts/NotoSansArabic-Bold.ttf"))
 	play_btn.add_theme_font_size_override("font_size", 44)
 	_apply_opaque_style(play_btn, Color(0.10, 0.42, 0.22))
-	play_btn.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
-	play_btn.position = Vector2(40, -130)
-	play_btn.size = Vector2(360, 96)
+	_place(play_btn, Control.PRESET_BOTTOM_LEFT, Vector2(40, -130), Vector2(360, 96))
 	play_btn.pressed.connect(_on_play_pressed)
 	audio.bind_click(play_btn)
 	ui.add_child(play_btn)
 
 	# --- Bottom-right: current environment + vehicle card. ---
 	var card := PanelContainer.new()
-	card.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	_card = card
 	# REDESIGN: 240 px tall (was 226) — Arabic line metrics (~1.9x pt)
 	# made the two 24 pt labels + two 52 px buttons + margins measure
 	# ~234 px, so the «الكراج» button stuck out 8 px past the card.
-	card.position = Vector2(-500, -274)
-	card.size = Vector2(460, 240)
+	_place(card, Control.PRESET_BOTTOM_RIGHT, Vector2(-500, -274), Vector2(460, 240))
 	var card_style := StyleBoxFlat.new()
 	card_style.bg_color = Color(0.07, 0.08, 0.11, 0.96)
 	card_style.corner_radius_top_left = 16
@@ -270,9 +276,7 @@ func _build_ui() -> void:
 	# built-in default font, which has full Latin coverage.
 	var credit := _make_label("Engine sounds: vinish.dev — CC BY 4.0", 13, false)
 	credit.remove_theme_font_override("font")
-	credit.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
-	credit.position = Vector2(24, -30)
-	credit.size = Vector2(640, 22)
+	_place(credit, Control.PRESET_BOTTOM_LEFT, Vector2(24, -30), Vector2(640, 22))
 	credit.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	credit.add_theme_color_override("font_color", Color(1, 1, 1, 0.75))
 	ui.add_child(credit)
@@ -283,12 +287,67 @@ func _build_ui() -> void:
 	# engine default font (same as the credit line above).
 	var version_label := _make_label("v1.1", 16, true)
 	version_label.remove_theme_font_override("font")
-	version_label.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
-	version_label.position = Vector2(24, -56)
-	version_label.size = Vector2(120, 22)
+	_place(version_label, Control.PRESET_BOTTOM_LEFT, Vector2(24, -56), Vector2(120, 22))
 	version_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	version_label.add_theme_color_override("font_color", Color(1, 1, 1, 0.6))
 	ui.add_child(version_label)
+
+	# Temporary diagnostic overlay (see _update_debug). Centre-anchored
+	# like the title so it renders on the phone too.
+	_debug_label = _make_label("", 14, false)
+	_debug_label.remove_theme_font_override("font")
+	_debug_label.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	_debug_label.position = Vector2(-600, 260)
+	_debug_label.size = Vector2(1200, 160)
+	_debug_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_debug_label.add_theme_color_override("font_color", Color(1, 1, 0.6))
+	ui.add_child(_debug_label)
+
+
+# Record a control's layout spec and apply it now. Offsets are set
+# DIRECTLY (never via position/size setters): the setters' result
+# depends on the viewport size at call time, which is what broke the
+# menu when the layout was re-applied after a resize. Offsets are
+# relative to the anchor point, so they stay correct for any viewport.
+func _place(c: Control, preset: Control.LayoutPreset, pos: Vector2, size: Vector2) -> void:
+	_ui_specs.append([c, preset, pos, size])
+	c.set_anchors_preset(preset)
+	c.offset_left = pos.x
+	c.offset_top = pos.y
+	c.offset_right = pos.x + size.x
+	c.offset_bottom = pos.y + size.y
+
+# Re-apply every recorded spec from the LIVE viewport size. Called once
+# deferred after _ready() and on every viewport resize. Only the offsets
+# are touched (anchors never change), so this is idempotent.
+func _relayout_ui() -> void:
+	for spec in _ui_specs:
+		var c: Control = spec[0]
+		if is_instance_valid(c):
+			var pos: Vector2 = spec[2]
+			var size: Vector2 = spec[3]
+			c.offset_left = pos.x
+			c.offset_top = pos.y
+			c.offset_right = pos.x + size.x
+			c.offset_bottom = pos.y + size.y
+	_update_debug()
+
+# Temporary diagnostic overlay (remove once the phone menu is confirmed):
+# viewport size + each key control's global rect, so one phone screenshot
+# shows exactly where the corner controls ended up.
+func _update_debug() -> void:
+	if _debug_label == null:
+		return
+	var vp: Vector2 = get_viewport_rect().size
+	var txt: String = "DBG vp=%dx%d" % [int(vp.x), int(vp.y)]
+	for pair in [[_coins_pill, "coins"], [_best_pill, "best"], [_mute_btn, "mute"], [_play_btn, "play"], [_card, "card"]]:
+		var c: Control = pair[0]
+		if is_instance_valid(c):
+			var r: Rect2 = c.get_global_rect()
+			txt += "\n%s rect=(%d,%d %dx%d) vis=%s" % [pair[1], int(r.position.x), int(r.position.y), int(r.size.x), int(r.size.y), str(c.visible)]
+		else:
+			txt += "\n%s MISSING" % pair[1]
+	_debug_label.text = txt
 
 # REDESIGN: shared dark pill style for the top-bar stats.
 func _pill_style() -> StyleBoxFlat:

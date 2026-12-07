@@ -8,6 +8,17 @@
 # verifies persistence across a reload, restores the original save, quits.
 extends Node2D
 
+# ANDROID MENU FIX (2026-12-08, same as main_menu.gd): set the four
+# offsets directly instead of position/size — offsets are relative to
+# the anchor point and stay correct for any viewport size.
+static func _lay(c: Control, preset: Control.LayoutPreset, pos: Vector2, size: Vector2) -> void:
+	c.set_anchors_preset(preset)
+	c.offset_left = pos.x
+	c.offset_top = pos.y
+	c.offset_right = pos.x + size.x
+	c.offset_bottom = pos.y + size.y
+
+
 const COIN_TEXTURE := "res://collectibles/coins/coin.png"
 
 var save: SaveManager
@@ -229,9 +240,7 @@ func _build_ui() -> void:
 	# triangle), drawn with rects — the workshop in the reference has
 	# Sudanese flags on the wall.
 	var flag := Control.new()
-	flag.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-	flag.position = Vector2(-148, 14)
-	flag.size = Vector2(124, 62)
+	_lay(flag, Control.PRESET_TOP_RIGHT, Vector2(-148, 14), Vector2(124, 62))
 	flag.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	ui.add_child(flag)
 	var stripe_h := 62.0 / 3.0
@@ -254,17 +263,13 @@ func _build_ui() -> void:
 	back_btn.focus_mode = Control.FOCUS_NONE
 	back_btn.add_theme_font_override("font", _font(true))
 	back_btn.add_theme_font_size_override("font_size", 26)
-	back_btn.set_anchors_preset(Control.PRESET_TOP_LEFT)
-	back_btn.position = Vector2(24, 14)
-	back_btn.size = Vector2(130, 52)
+	_lay(back_btn, Control.PRESET_TOP_LEFT, Vector2(24, 14), Vector2(130, 52))
 	back_btn.pressed.connect(_on_back_pressed)
 	audio.bind_click(back_btn)
 	ui.add_child(back_btn)
 
 	var title := _make_label("الكراج", 32, true)
-	title.set_anchors_preset(Control.PRESET_CENTER_TOP)
-	title.position = Vector2(-400, 6)
-	title.size = Vector2(800, 62)
+	_lay(title, Control.PRESET_CENTER_TOP, Vector2(-400, 6), Vector2(800, 62))
 	ui.add_child(title)
 
 	# Balance under the title: banknote icon + total coins, in one
@@ -274,9 +279,7 @@ func _build_ui() -> void:
 	# the text. One HBox keeps them glued together.
 	var balance_row := HBoxContainer.new()
 	balance_row.add_theme_constant_override("separation", 8)
-	balance_row.set_anchors_preset(Control.PRESET_CENTER_TOP)
-	balance_row.position = Vector2(-150, 72)
-	balance_row.size = Vector2(300, 50)
+	_lay(balance_row, Control.PRESET_CENTER_TOP, Vector2(-150, 72), Vector2(300, 50))
 	balance_row.alignment = BoxContainer.ALIGNMENT_CENTER
 	ui.add_child(balance_row)
 	if ResourceLoader.exists(COIN_TEXTURE):
@@ -351,9 +354,7 @@ func _set_section(section: String) -> void:
 # button moved to the top-left).
 func _build_vehicles_section(parent: Control) -> void:
 	var panel := PanelContainer.new()
-	panel.set_anchors_preset(Control.PRESET_TOP_LEFT)
-	panel.position = Vector2(24, 120)
-	panel.size = Vector2(520, 590)
+	_lay(panel, Control.PRESET_TOP_LEFT, Vector2(24, 120), Vector2(520, 590))
 	var style := StyleBoxFlat.new()
 	style.bg_color = Color(0.08, 0.09, 0.12, 0.95)
 	style.corner_radius_top_left = 12
@@ -404,9 +405,7 @@ func _build_vehicles_section(parent: Control) -> void:
 		box.add_child(bg)
 		var fill := ColorRect.new()
 		fill.color = {"speed": Color(0.25, 0.75, 0.35), "torque": Color(0.95, 0.55, 0.10), "stability": Color(0.25, 0.55, 0.95)}[stat]
-		fill.set_anchors_preset(Control.PRESET_TOP_LEFT)
-		fill.position = Vector2(0, 0)
-		fill.size = Vector2(0, 20)
+		_lay(fill, Control.PRESET_TOP_LEFT, Vector2(0, 0), Vector2(0, 20))
 		bg.add_child(fill)
 		_stat_fills[stat] = fill
 		var cap := _make_label({"speed": "السرعة", "torque": "العزم", "stability": "الثبات"}[stat], 16, true)
@@ -458,9 +457,7 @@ func _build_upgrades_section(parent: Control) -> void:
 	# REDESIGN: anchored TOP_RIGHT so the panel hugs the right edge on
 	# any viewport (the old absolute TOP_LEFT x=608 overflowed a
 	# 1152 px-wide window and clipped the cards).
-	panel.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-	panel.position = Vector2(-604, 120)
-	panel.size = Vector2(580, 590)
+	_lay(panel, Control.PRESET_TOP_RIGHT, Vector2(-604, 120), Vector2(580, 590))
 	var style := StyleBoxFlat.new()
 	style.bg_color = Color(0.06, 0.07, 0.10, 0.97)
 	style.corner_radius_top_left = 12

@@ -8,6 +8,17 @@
 # saves /tmp/mishwar-environment.png.
 extends Node2D
 
+# ANDROID MENU FIX (2026-12-08, same as main_menu.gd): set the four
+# offsets directly instead of position/size — offsets are relative to
+# the anchor point and stay correct for any viewport size.
+static func _lay(c: Control, preset: Control.LayoutPreset, pos: Vector2, size: Vector2) -> void:
+	c.set_anchors_preset(preset)
+	c.offset_left = pos.x
+	c.offset_top = pos.y
+	c.offset_right = pos.x + size.x
+	c.offset_bottom = pos.y + size.y
+
+
 var save: SaveManager
 var audio: AudioManager
 var _pending := "" # environment id picked on this screen (not yet saved)
@@ -149,9 +160,7 @@ func _build_ui() -> void:
 	add_child(ui)
 
 	var title := _make_label("اختر البيئة", 44, true)
-	title.set_anchors_preset(Control.PRESET_CENTER_TOP)
-	title.position = Vector2(-400, 16)
-	title.size = Vector2(800, 64)
+	_lay(title, Control.PRESET_CENTER_TOP, Vector2(-400, 16), Vector2(800, 64))
 	ui.add_child(title)
 
 	# Back button, top-right (returns WITHOUT saving the pending pick).
@@ -160,9 +169,7 @@ func _build_ui() -> void:
 	back_btn.focus_mode = Control.FOCUS_NONE
 	back_btn.add_theme_font_override("font", _font(true))
 	back_btn.add_theme_font_size_override("font_size", 26)
-	back_btn.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-	back_btn.position = Vector2(-154, 14)
-	back_btn.size = Vector2(130, 52)
+	_lay(back_btn, Control.PRESET_TOP_RIGHT, Vector2(-154, 14), Vector2(130, 52))
 	back_btn.pressed.connect(_on_back_pressed)
 	audio.bind_click(back_btn)
 	ui.add_child(back_btn)
@@ -175,11 +182,16 @@ func _build_ui() -> void:
 		var card := PanelContainer.new()
 		if i == 0:
 			card.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-			card.position = Vector2(-570, 110)
+			card.offset_left = -570
+			card.offset_top = 110
+			card.offset_right = -40
+			card.offset_bottom = 550
 		else:
 			card.set_anchors_preset(Control.PRESET_TOP_LEFT)
-			card.position = Vector2(40, 110)
-		card.size = Vector2(530, 440)
+			card.offset_left = 40
+			card.offset_top = 110
+			card.offset_right = 570
+			card.offset_bottom = 550
 		card.add_theme_stylebox_override("panel", _panel_style(Color(0.07, 0.08, 0.11, 0.96)))
 		ui.add_child(card)
 		var margin := MarginContainer.new()
@@ -228,9 +240,7 @@ func _build_ui() -> void:
 	confirm_btn.add_theme_stylebox_override("pressed", cbox)
 	confirm_btn.add_theme_stylebox_override("disabled", cbox)
 	confirm_btn.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
-	confirm_btn.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
-	confirm_btn.position = Vector2(40, -96)
-	confirm_btn.size = Vector2(260, 72)
+	_lay(confirm_btn, Control.PRESET_BOTTOM_LEFT, Vector2(40, -96), Vector2(260, 72))
 	confirm_btn.pressed.connect(_on_confirm_pressed)
 	audio.bind_click(confirm_btn)
 	ui.add_child(confirm_btn)
