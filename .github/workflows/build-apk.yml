@@ -27,20 +27,30 @@ jobs:
       - name: Install Android SDK packages
         run: |
           yes | sdkmanager --licenses
-          sdkmanager "platform-tools" "platforms;android-34" "build-tools;34.0.0"
-      - name: Set up Godot 4.3
+          sdkmanager "platform-tools" "platforms;android-36" "build-tools;36.0.0"
+      - name: Set up Godot 4.7.2
         uses: chickensoft-games/setup-godot@v2
         with:
-          version: 4.3.0-stable
+          version: 4.7.2-stable
           use-dotnet: false
+      - name: Configure Godot Android export paths
+        run: |
+          SETTINGS_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/godot"
+          mkdir -p "$SETTINGS_DIR"
+          cat > "$SETTINGS_DIR/editor_settings-4.7.tres" <<EOF
+          [gd_resource type="EditorSettings" format=3]
+          [resource]
+          export/android/java_sdk_path = "$JAVA_HOME"
+          export/android/android_sdk_path = "$ANDROID_HOME"
+          EOF
       - name: Import project
         run: |
-          godot --headless --path . --import || true
-          mkdir -p ~/.local/share/godot/export_templates/4.3.stable ~/.local/share/godot/export_templates/4.3.stable.mono
-          curl -L -o /tmp/godot_templates.tpz https://github.com/godotengine/godot/releases/download/4.3-stable/Godot_v4.3-stable_export_templates.tpz
+          godot --headless --path . --import
+          mkdir -p ~/.local/share/godot/export_templates/4.7.2.stable
+          curl -fL --retry 3 -o /tmp/godot_templates.tpz https://github.com/godotengine/godot/releases/download/4.7.2-stable/Godot_v4.7.2-stable_export_templates.tpz
           unzip -o /tmp/godot_templates.tpz -d /tmp/templates
-          cp /tmp/templates/templates/* ~/.local/share/godot/export_templates/4.3.stable/
-          cp /tmp/templates/templates/* ~/.local/share/godot/export_templates/4.3.stable.mono/
+          install -m 0644 /tmp/templates/templates/android_debug.apk ~/.local/share/godot/export_templates/4.7.2.stable/
+          install -m 0644 /tmp/templates/templates/android_release.apk ~/.local/share/godot/export_templates/4.7.2.stable/
       - name: Export debug APK
         run: |
           godot --headless --path . --export-debug "Android" mishwar-sudan-debug.apk
@@ -48,7 +58,11 @@ jobs:
       - name: Generate debug keystore
         run: keytool -genkey -v -keystore /tmp/debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
       - name: Sign the APK
-        run: /usr/local/lib/android/sdk/build-tools/34.0.0/apksigner sign --ks /tmp/debug.keystore --ks-pass pass:android --key-pass pass:android --ks-key-alias androiddebugkey --out mishwar-sudan-debug-signed.apk mishwar-sudan-debug.apk && mv mishwar-sudan-debug-signed.apk mishwar-sudan-debug.apk
+        run: /usr/local/lib/android/sdk/build-tools/36.0.0/apksigner sign --ks /tmp/debug.keystore --ks-pass pass:android --key-pass pass:android --ks-key-alias androiddebugkey --out mishwar-sudan-debug-signed.apk mishwar-sudan-debug.apk && mv mishwar-sudan-debug-signed.apk mishwar-sudan-debug.apk
+      - name: Verify APK
+        run: |
+          /usr/local/lib/android/sdk/build-tools/36.0.0/apksigner verify --verbose mishwar-sudan-debug.apk
+          /usr/local/lib/android/sdk/build-tools/36.0.0/zipalign -c -v 4 mishwar-sudan-debug.apk
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
