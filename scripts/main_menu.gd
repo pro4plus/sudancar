@@ -173,7 +173,7 @@ func _build_ui() -> void:
 	_mute_btn.focus_mode = Control.FOCUS_NONE
 	_mute_btn.add_theme_font_override("font", load("res://assets/fonts/NotoSansArabic-Bold.ttf"))
 	_mute_btn.add_theme_font_size_override("font_size", 24)
-	_apply_opaque_style(_mute_btn, Color(0.13, 0.16, 0.24))
+	_apply_opaque_style(_mute_btn, Color(0.15, 0.24, 0.29))
 	_place(_mute_btn, Control.PRESET_TOP_RIGHT, Vector2(-224, 14), Vector2(200, 56))
 	_mute_btn.pressed.connect(func() -> void: audio.toggle_muted())
 	audio.bind_click(_mute_btn)
@@ -202,7 +202,7 @@ func _build_ui() -> void:
 	play_btn.focus_mode = Control.FOCUS_NONE
 	play_btn.add_theme_font_override("font", load("res://assets/fonts/NotoSansArabic-Bold.ttf"))
 	play_btn.add_theme_font_size_override("font_size", 44)
-	_apply_opaque_style(play_btn, Color(0.10, 0.42, 0.22))
+	_apply_opaque_style(play_btn, Color(0.12, 0.52, 0.29))
 	_place(play_btn, Control.PRESET_BOTTOM_LEFT, Vector2(40, -130), Vector2(360, 96))
 	play_btn.pressed.connect(_on_play_pressed)
 	audio.bind_click(play_btn)
@@ -245,7 +245,7 @@ func _build_ui() -> void:
 	env_btn.focus_mode = Control.FOCUS_NONE
 	env_btn.add_theme_font_override("font", load("res://assets/fonts/NotoSansArabic-Bold.ttf"))
 	env_btn.add_theme_font_size_override("font_size", 28)
-	_apply_opaque_style(env_btn, Color(0.13, 0.16, 0.24))
+	_apply_opaque_style(env_btn, Color(0.15, 0.24, 0.29))
 	env_btn.custom_minimum_size = Vector2(0, 52)
 	env_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	env_btn.pressed.connect(_on_env_select_pressed)
@@ -256,7 +256,7 @@ func _build_ui() -> void:
 	garage_btn.focus_mode = Control.FOCUS_NONE
 	garage_btn.add_theme_font_override("font", load("res://assets/fonts/NotoSansArabic-Bold.ttf"))
 	garage_btn.add_theme_font_size_override("font_size", 28)
-	_apply_opaque_style(garage_btn, Color(0.13, 0.16, 0.24))
+	_apply_opaque_style(garage_btn, Color(0.15, 0.24, 0.29))
 	garage_btn.custom_minimum_size = Vector2(0, 52)
 	garage_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	garage_btn.pressed.connect(_on_garage_pressed)
@@ -296,6 +296,7 @@ func _build_ui() -> void:
 	# like the title so it renders on the phone too.
 	_debug_label = _make_label("", 14, false)
 	_debug_label.remove_theme_font_override("font")
+	_debug_label.layout_direction = Control.LAYOUT_DIRECTION_LTR
 	_debug_label.set_anchors_preset(Control.PRESET_CENTER_TOP)
 	_debug_label.position = Vector2(-600, 260)
 	_debug_label.size = Vector2(1200, 160)
@@ -312,6 +313,11 @@ func _build_ui() -> void:
 func _place(c: Control, preset: Control.LayoutPreset, pos: Vector2, size: Vector2) -> void:
 	_ui_specs.append([c, preset, pos, size])
 	c.set_anchors_preset(preset)
+	# RTL FIX (2026-12-08): the phone's Arabic locale makes Godot mirror
+	# left/right anchors, so Play ended up bottom-RIGHT and the card
+	# bottom-LEFT (and gas/brake swapped in-game). Force LTR so the
+	# layout matches the design on every device. Children inherit it.
+	c.layout_direction = Control.LAYOUT_DIRECTION_LTR
 	c.offset_left = pos.x
 	c.offset_top = pos.y
 	c.offset_right = pos.x + size.x

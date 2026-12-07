@@ -13,6 +13,10 @@ extends Node2D
 # the anchor point and stay correct for any viewport size.
 static func _lay(c: Control, preset: Control.LayoutPreset, pos: Vector2, size: Vector2) -> void:
 	c.set_anchors_preset(preset)
+	# RTL FIX (2026-12-08): the phone's Arabic locale mirrors left/right
+	# anchors (Play/card swapped, gas/brake swapped in-game). Force LTR
+	# so the layout matches the design; children inherit it.
+	c.layout_direction = Control.LAYOUT_DIRECTION_LTR
 	c.offset_left = pos.x
 	c.offset_top = pos.y
 	c.offset_right = pos.x + size.x
@@ -180,6 +184,7 @@ func _build_ui() -> void:
 	for i in Environments.IDS.size():
 		var env_id: String = Environments.IDS[i]
 		var card := PanelContainer.new()
+		card.layout_direction = Control.LAYOUT_DIRECTION_LTR
 		if i == 0:
 			card.set_anchors_preset(Control.PRESET_TOP_RIGHT)
 			card.offset_left = -570
@@ -228,7 +233,7 @@ func _build_ui() -> void:
 	confirm_btn.add_theme_font_override("font", _font(true))
 	confirm_btn.add_theme_font_size_override("font_size", 32)
 	var cbox := StyleBoxFlat.new()
-	cbox.bg_color = Color(0.10, 0.42, 0.22)
+	cbox.bg_color = Color(0.12, 0.52, 0.29)
 	cbox.corner_radius_top_left = 12
 	cbox.corner_radius_top_right = 12
 	cbox.corner_radius_bottom_left = 12
@@ -256,7 +261,7 @@ func _refresh_cards() -> void:
 		btn.text = "مفعّلة" if active else "اختيار"
 		btn.disabled = active
 		var bstyle := StyleBoxFlat.new()
-		bstyle.bg_color = Color(0.10, 0.42, 0.22) if active else Color(0.13, 0.16, 0.24)
+		bstyle.bg_color = Color(0.12, 0.52, 0.29) if active else Color(0.15, 0.24, 0.29)
 		bstyle.corner_radius_top_left = 8
 		bstyle.corner_radius_top_right = 8
 		bstyle.corner_radius_bottom_left = 8
@@ -269,7 +274,7 @@ func _refresh_cards() -> void:
 		btn.add_theme_stylebox_override("disabled", bstyle)
 		btn.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
 		card.add_theme_stylebox_override("panel", _panel_style(
-			Color(0.10, 0.42, 0.22, 0.96) if active else Color(0.07, 0.08, 0.11, 0.96)))
+			Color(0.12, 0.52, 0.29, 0.96) if active else Color(0.07, 0.08, 0.11, 0.96)))
 
 func _on_select_pressed(env_id: String) -> void:
 	if not Environments.is_valid(env_id):

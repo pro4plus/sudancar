@@ -17,6 +17,10 @@ extends CanvasLayer
 # the anchor point and stay correct for any viewport size.
 static func _lay(c: Control, preset: Control.LayoutPreset, pos: Vector2, size: Vector2) -> void:
 	c.set_anchors_preset(preset)
+	# RTL FIX (2026-12-08): the phone's Arabic locale mirrors left/right
+	# anchors (Play/card swapped, gas/brake swapped in-game). Force LTR
+	# so the layout matches the design; children inherit it.
+	c.layout_direction = Control.LAYOUT_DIRECTION_LTR
 	c.offset_left = pos.x
 	c.offset_top = pos.y
 	c.offset_right = pos.x + size.x
@@ -338,6 +342,7 @@ func _build() -> void:
 		add_child(coin_dot)
 	_coin_label = _make_label("0", 28, _font_bold)
 	_coin_label.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	_coin_label.layout_direction = Control.LAYOUT_DIRECTION_LTR
 	_coin_label.position = Vector2(62, 48)
 	_coin_label.add_theme_color_override("font_color", Color(1.0, 0.85, 0.30))
 	add_child(_coin_label)

@@ -93,3 +93,65 @@ Khaled's `pro4plus/sudancar` repo while keeping his arcade update.
   aspect) with correct rects, gameplay HUD renders fully (pedals,
   pause/restart, dials), garage and environment-select rects all
   inside the canvas and visible.
+
+## Mirrored screen (RTL) — 2026-12-08 (his screenshots after build-3)
+
+- Phone symptom: the menu WORKS now (all buttons visible, best 120 m,
+  19 coins, Hilux 80, Omdurman) — but the whole UI is mirrored
+  left↔right: coins pill top-RIGHT, sound top-LEFT, Play bottom-RIGHT,
+  card bottom-LEFT. In-game: gas pedal bottom-LEFT and brake
+  bottom-RIGHT (swapped). The 2D world (truck, street) is NOT mirrored.
+- Diagnosis: the phone's Arabic locale makes Godot use RTL layout
+  direction, which mirrors left/right Control anchors. The debug
+  overlay proved it: coins rect=(1294,14) instead of (24,14), mute
+  (24,14) instead of (1334,14), play (1158,590) instead of (40,590),
+  card (40,446) instead of (1058,446); centre-anchored items (best
+  pill, title, distance) were unaffected. Confirmed in the sandbox
+  with an RTL-parent test: a TOP_LEFT control lands on the right
+  under RTL, and stays left when forced LTR
+  (`Control.LAYOUT_DIRECTION_LTR = 2`).
+- Fix: every top-level UI control now forces
+  `layout_direction = LAYOUT_DIRECTION_LTR` (in `_place()` /
+  `_lay()`, plus the env-select cards, the HUD coin label, the garage
+  sections/backdrop and the menu debug label). Children inherit it.
+  Arabic TEXT still renders right-to-left correctly — only the
+  control placement is forced LTR.
+- The debug overlay stays for this build too (it proved its worth).
+
+## Arcade update 3 (his zip, 2026-12-08) — merged on top of the RTL fix
+
+- Zip: `mishwar-sudan-arcade-update_3_2a4v.zip` (26 files). Compared
+  file-by-file against the FIXES6 base (mishwar-sudan main @ 6a685a7d)
+  and against this tree.
+- **Already in sudancar — nothing to do:** all 9 vehicle configs,
+  all 9 arcade WAVs, `collectibles.gd`, `ARCADE_UPDATE_NOTES.txt`
+  (byte-identical). HUD: darker pedal plates, speed dial 90→110,
+  30 fps redraw throttle — already in the merged HUD from the first
+  merge. Garage: brighter green/dark + radius 14 — already in the
+  merged garage. `audio_manager.gd`: the merged version is NEWER
+  than the zip (extra per-vehicle pitch identity:
+  `_engine_base_pitch * lerp(0.85, 2.45, rev)` clamped 0.55–2.6);
+  kept as-is. `main.gd`: `check_pickups(vehicle)` and the
+  wheel-RPM engine-rev call were already merged in.
+- **Ported in this commit:** menu Play button green
+  (0.10,0.42,0.22)→(0.12,0.52,0.29) and mute/env/garage buttons
+  dark (0.13,0.16,0.24)→(0.15,0.24,0.29); environment-select
+  confirm/card styles to the same colours; `main.gd` speed_frac
+  divisor 125→110 (matches his 110 speed dial; only scales the RPM
+  dial and dust, not physics).
+- **Kept the port's camera lookahead** (`vel*0.25` capped −150..320,
+  +120 px, −70): nearly identical effect to his zip's formula
+  (150 + `vel*0.15` capped −100..110, −65) and tuned for the port
+  physics.
+- **NOT ported — `vehicle_controller.gd`:** his zip's controller
+  changes (linear damp 0.04, suspension excess-travel term, torque
+  falloff `(1−rev)/0.35`, Hilux front-axle assist, brake/gas
+  exclusion, and a replacement PD air-control model) are written
+  for the OLD manual-suspension controller. The live tree runs the
+  SOLVED port WheelJoint physics (flips 16/18, finish reachable);
+  applying old-controller physics would break it. If he wants a
+  specific behaviour from that list (e.g. Hilux front assist), it
+  needs a separate, tested change to the port controller.
+- Validated: headless import clean, menu screenshot (brighter green
+  Play, all controls in place), 8 s autotest healthy (37.5 m / 8
+  coins at t=3, fuel 92%).

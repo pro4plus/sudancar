@@ -13,6 +13,10 @@ extends Node2D
 # the anchor point and stay correct for any viewport size.
 static func _lay(c: Control, preset: Control.LayoutPreset, pos: Vector2, size: Vector2) -> void:
 	c.set_anchors_preset(preset)
+	# RTL FIX (2026-12-08): the phone's Arabic locale mirrors left/right
+	# anchors (Play/card swapped, gas/brake swapped in-game). Force LTR
+	# so the layout matches the design; children inherit it.
+	c.layout_direction = Control.LAYOUT_DIRECTION_LTR
 	c.offset_left = pos.x
 	c.offset_top = pos.y
 	c.offset_right = pos.x + size.x
@@ -233,6 +237,7 @@ func _build_ui() -> void:
 	# Workshop backdrop: mute the street into a dark backdrop.
 	var backdrop := ColorRect.new()
 	backdrop.set_anchors_preset(Control.PRESET_FULL_RECT)
+	backdrop.layout_direction = Control.LAYOUT_DIRECTION_LTR
 	backdrop.color = Color(0.05, 0.045, 0.04, 0.62)
 	backdrop.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	ui.add_child(backdrop)
@@ -299,12 +304,14 @@ func _build_ui() -> void:
 	# right card list). The old tab buttons are gone.
 	_vehicles_section = Control.new()
 	_vehicles_section.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_vehicles_section.layout_direction = Control.LAYOUT_DIRECTION_LTR
 	_vehicles_section.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	ui.add_child(_vehicles_section)
 	_build_vehicles_section(_vehicles_section)
 
 	_upgrades_section = Control.new()
 	_upgrades_section.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_upgrades_section.layout_direction = Control.LAYOUT_DIRECTION_LTR
 	_upgrades_section.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	ui.add_child(_upgrades_section)
 	_build_upgrades_section(_upgrades_section)
