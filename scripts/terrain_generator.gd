@@ -33,17 +33,23 @@ static var environment_id := Environments.KHARTOUM
 static func _is_dirt_road() -> bool:
 	return environment_id != Environments.KHARTOUM and environment_id != "nile"
 
-const DIRT_COLOR := Color(0.42, 0.32, 0.22)
-const ASPHALT_COLOR := Color(0.23, 0.23, 0.25) # worn grey asphalt (was near-black)
-# Stage 6 Omdurman: the market streets are dirt, not asphalt (photo 03 —
-# wide red-brown dirt with tyre tracks). Same band, different colours.
-const DIRT_ROAD_COLOR := Color(0.58, 0.40, 0.23) # the driven dirt track
+# Per-environment road palette, from the SVG illustrations he sent
+# (2026-12-09). The kickers/ramps ARE the terrain surface, so these
+# colours recolour the obstacles too — each environment's road,
+# dirt, edge and centre dashes match its own SVG.
+const ENV_ROAD := {
+	"khartoum": {"surface": Color("8b98a8"), "dirt": Color("6b5a48"), "edge": Color("cbd5e1"), "dash": Color("facc15")},
+	"omdurman": {"surface": Color("a8703d"), "dirt": Color("7a5230"), "edge": Color("c49a6b"), "dash": Color("f5d9a0")},
+	"nile": {"surface": Color("8b98a8"), "dirt": Color("5a6b72"), "edge": Color("cbd5e1"), "dash": Color("2b2d31")},
+	"desert": {"surface": Color("d49b57"), "dirt": Color("b88b50"), "edge": Color("e8c48a"), "dash": Color("8a5a30")},
+}
+
+static func _road_colors() -> Dictionary:
+	return ENV_ROAD.get(environment_id, ENV_ROAD["khartoum"])
+
 const DIRT_TRACK_COLOR := Color(0.42, 0.28, 0.15, 0.55) # tyre tracks
-const DIRT_EDGE_COLOR := Color(0.72, 0.55, 0.34) # pale edge of the track
 const PATCH_COLORS := [Color(0.15, 0.15, 0.17), Color(0.30, 0.30, 0.32)]
 const CRACK_COLOR := Color(0.08, 0.08, 0.09)
-const DASH_COLOR := Color(0.85, 0.85, 0.72, 0.65) # faded centre line
-const EDGE_COLOR := Color(0.62, 0.62, 0.62)
 const EDGE_UNDER_COLOR := Color(0.10, 0.10, 0.11) # crisp asphalt/dirt separation
 const SIDEWALK_COLOR := Color(0.72, 0.70, 0.64)
 const CURB_COLOR := Color(0.55, 0.53, 0.48)
@@ -406,7 +412,7 @@ func _build_chunk(top: PackedVector2Array) -> void:
 	dirt_pts.append(Vector2(top[0].x, DIRT_DEPTH))
 	var dirt := Polygon2D.new()
 	dirt.polygon = dirt_pts
-	dirt.color = Color("b88b50") if environment_id == "desert" else DIRT_COLOR
+	dirt.color = _road_colors()["dirt"]
 	add_child(dirt)
 
 	# Surface normals (pointing up) — reused by the asphalt band and all
@@ -428,7 +434,7 @@ func _build_chunk(top: PackedVector2Array) -> void:
 		band.append(top[i])
 	var asphalt := Polygon2D.new()
 	asphalt.polygon = band
-	asphalt.color = DIRT_ROAD_COLOR if _is_dirt_road() else ASPHALT_COLOR
+	asphalt.color = _road_colors()["surface"]
 	add_child(asphalt)
 
 	# Crisp top edge line (keeps the road readable against the sky-side)
@@ -436,7 +442,7 @@ func _build_chunk(top: PackedVector2Array) -> void:
 	var edge := Line2D.new()
 	edge.points = up_pts
 	edge.width = 3.0
-	edge.default_color = DIRT_EDGE_COLOR if _is_dirt_road() else EDGE_COLOR
+	edge.default_color = _road_colors()["edge"]
 	add_child(edge)
 	var edge_under := Line2D.new()
 	edge_under.points = top
@@ -519,7 +525,7 @@ func _dress_road(top: PackedVector2Array, up_pts: PackedVector2Array, normals: A
 				c + tangent * 14.0 - normals[d] * 2.0,
 				c + tangent * 14.0 + normals[d] * 2.0,
 				c - tangent * 14.0 + normals[d] * 2.0])
-			dash.color = DASH_COLOR
+			dash.color = _road_colors()["dash"]
 			add_child(dash)
 			d += 30
 
@@ -584,16 +590,11 @@ func _dress_road(top: PackedVector2Array, up_pts: PackedVector2Array, normals: A
 			pile.color = Color(0.55, 0.45, 0.30)
 			add_child(pile)
 
-# Parallax background: the selected environment (sky, distant skyline,
-# street frontage, foreground) — KhartoumEnv for شارع 15, OmdurmanEnv
-# for سوق أم درمان. See environments/khartoum/khartoum_env.gd and
-# environments/omdurman/omdurman_env.gd.
+# Parallax background: the selected environment, now the SVG
+# illustrations he sent (2026-12-09) — see environments/svg_bg.gd.
+# The old procedural backgrounds (KhartoumEnv / OmdurmanEnv /
+# landscape) are kept in the tree but no longer used.
 func _build_background() -> void:
-	if environment_id in ["nile", "desert"]:
-		var landscape = preload("res://environments/landscape.gd").new()
-		landscape.env_id = environment_id
-		add_child(landscape)
-	elif environment_id == Environments.OMDURMAN:
-		add_child(OmdurmanEnv.new())
-	else:
-		add_child(KhartoumEnv.new())
+	var bg = preload("res://environments/svg_bg.gd").new()
+	bg.env_id = environment_id
+	add_child(bg)

@@ -380,13 +380,19 @@ func _physics_process(dt: float) -> void:
 	# (The agent's earlier big-jump-only gating was removed on his
 	# order; it made the truck faster in a straight line but it is not
 	# how Hill Climb works.)
+	# STABILITY (2026-12-09, his «بتتشقلب بسهولة حتى مع اصغر مطب»):
+	# the old target spin 5.0 / gain 5.5 spun the truck too fast —
+	# a small kicker rotated it ~80 deg in 1 s, past vertical, and
+	# it landed on its roof. 4.5 / 4.0 spins slower, so a short hop
+	# only tilts the truck a little, while a big jump still has
+	# enough airtime for a full 360 (flip PASS 368 deg).
 	if airborne and chassis.get_contact_count() == 0:
 		_air_time += dt
 		var direction: float = float(want_brake) - float(want_gas)
 		_air_input = move_toward(_air_input, direction, 12.0 * dt)
 		var agility: float = clampf(cfg.AIR_CONTROL_TORQUE / REF_AIR_TORQUE / _mass_k, 0.80, 1.20)
-		var target_spin: float = _air_input * 5.0 * agility
-		var acceleration: float = clampf((target_spin - chassis.angular_velocity) * 5.5, -12.0, 12.0)
+		var target_spin: float = _air_input * 4.5 * agility
+		var acceleration: float = clampf((target_spin - chassis.angular_velocity) * 4.0, -12.0, 12.0)
 		# No forced flip or automatic upright snap; release gently damps spin.
 		if direction == 0.0 and absf(_air_input) < 0.01:
 			acceleration = -chassis.angular_velocity * 1.5

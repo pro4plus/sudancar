@@ -428,3 +428,34 @@ Khaled's `pro4plus/sudancar` repo while keeping his arcade update.
   line number is chaotic across reaction values; the flip and
   the stability are the metrics that matter here). Modulated
   finish test running at push time.
+
+## 2026-12-09 — flip too easy + SVG environments + per-env obstacle colours
+
+His report (phone, build-12): «السيارة تتشقلب بسهولة حتى مع
+اصغر مطب» — the truck flips too easily, even on the smallest bump.
+Root cause found in the autotest trace: at 0.55 reaction + spin
+5.0/5.5 the truck left a small kicker at -21 deg and was at -102
+deg one second later (past vertical), then inverted at +142 deg
+and stuck on its roof at 3 km/h — autotest only 90.2 m.
+Fix: air target spin 5.0 -> 4.5, gain 5.5 -> 4.0 (slower spin-up,
+so a short hop only tilts the truck a little; a big jump still
+has enough airtime for a full 360). Validation: flip PASS 368
+deg landed on wheels (431.7 m / 9.1 s), autotest 150.8 m / 29,
+finish PASS 3000.2 m / 871 coins.
+
+Environments: he sent sudancar_environments_96000_12_zwxs.zip —
+four 96000x720 SVG panoramas (khartoum, omdurman, nile, desert),
+each with sky / far / mid / props / road layers. They replace the
+procedural backgrounds: rasterised with cairosvg to 12 PNG chunks
+of 8000x720 each (assets/env_bg/, 6.7 MB total) and shown by the
+new environments/svg_bg.gd as one parallax layer (motion 0.5,
+mirroring 96000, tiled ~3x over the 3000 m track); the strip's
+road sits at screen y=490 on the terrain baseline. The old
+procedural backgrounds stay in the tree, unused.
+
+Obstacles: the kickers/ramps ARE the terrain surface, so the road
+palette is now per-environment, taken from each SVG's own road
+colours (TerrainGenerator.ENV_ROAD): khartoum grey-blue surface +
+yellow dashes, omdurman brown dirt, nile grey-blue + dark dashes,
+desert sandy. Dirt body, edge line and centre dashes follow the
+same palette.
