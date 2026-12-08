@@ -29,6 +29,10 @@ func _ready() -> void:
 	add_child(audio)
 	audio.settings_changed.connect(_on_audio_settings_changed)
 	_idx = maxi(0, Vehicles.IDS.find(save.selected_vehicle))
+	# Test hook: `-- --test-vehicle=<id>` opens the garage on that vehicle.
+	for arg in OS.get_cmdline_user_args() + OS.get_cmdline_args():
+		if arg.begins_with("--test-vehicle="):
+			_idx = maxi(0, Vehicles.IDS.find(arg.trim_prefix("--test-vehicle=")))
 	_layer = CanvasLayer.new()
 	add_child(_layer)
 	_build()
@@ -128,13 +132,15 @@ func _build() -> void:
 	nav.alignment = BoxContainer.ALIGNMENT_CENTER
 	nav.add_theme_constant_override("separation", 12)
 	var prev := MUI.button("", "blue", 40, Vector2(64, 64))
+	prev.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	prev.add_child(_arrow("left"))
 	prev.pressed.connect(func() -> void: _step(1))
 	nav.add_child(prev)
 	_car_box = CenterContainer.new()
-	_car_box.custom_minimum_size = Vector2(460, 210)
+	_car_box.custom_minimum_size = Vector2(440, 200)
 	nav.add_child(_car_box)
 	var nxt := MUI.button("", "blue", 40, Vector2(64, 64))
+	nxt.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	nxt.add_child(_arrow("right"))
 	nxt.pressed.connect(func() -> void: _step(-1))
 	nav.add_child(nxt)
@@ -195,7 +201,7 @@ func _redraw() -> void:
 	(_coins_pill.get_meta("label") as Label).text = "العملات: %d" % save.total_coins
 	for c in _car_box.get_children():
 		c.queue_free()
-	_car_box.add_child(MUI.vehicle_display(id, 440.0))
+	_car_box.add_child(MUI.vehicle_display(id, 420.0))
 	_name_lbl.text = Vehicles.name_for(id)
 	_price_lbl.text = Vehicles.desc_for(id) if owned else "السعر: %d عملة" % Vehicles.price_for(id)
 

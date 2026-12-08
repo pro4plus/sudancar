@@ -11,7 +11,8 @@ var _coins_pill: PanelContainer
 var _best_pill: PanelContainer
 var _env_btn: Button
 var _garage_btn: Button
-var _car_holder: Control
+var _car_band: VBoxContainer
+var _car_center: CenterContainer
 var audio: AudioManager
 var _mute_btn: Button
 var _volume_slider: HSlider
@@ -69,16 +70,21 @@ func _build() -> void:
 	top.add_child(sp)
 	_best_pill = MUI.pill("")
 	top.add_child(_best_pill)
-	_mute_btn = MUI.button("الصوت: يعمل", "dark", 18, Vector2(170, 56))
+	_mute_btn = MUI.button("الصوت: يعمل", "dark", 22, Vector2(190, 60))
 	_mute_btn.pressed.connect(_on_mute_pressed)
 	top.add_child(_mute_btn)
 	_volume_slider = HSlider.new()
 	_volume_slider.min_value = 0
 	_volume_slider.max_value = 100
 	_volume_slider.step = 5
-	_volume_slider.custom_minimum_size = Vector2(140, 40)
+	_volume_slider.custom_minimum_size = Vector2(120, 40)
 	_volume_slider.value_changed.connect(func(value: float) -> void: audio.set_volume(value / 100.0))
 	top.add_child(_volume_slider)
+
+	# sun + clouds fill the empty sky between the title and the dunes.
+	_ui.add_child(_sun())
+	_ui.add_child(_cloud(0.06, 0.47, 1.0))
+	_ui.add_child(_cloud(0.72, 0.46, 0.8))
 
 	# logo — stacked in a VBox so the title and subtitle never overlap.
 	# Measured (2026-12-08): the Arabic font's line height makes both
@@ -87,14 +93,14 @@ func _build() -> void:
 	# subtitle on top of the title's lower edge.
 	var logo_box := VBoxContainer.new()
 	logo_box.set_anchors_preset(Control.PRESET_TOP_WIDE)
-	logo_box.offset_top = 64
-	logo_box.offset_bottom = 320
+	logo_box.offset_top = 76
+	logo_box.offset_bottom = 336
 	logo_box.add_theme_constant_override("separation", 2)
 	logo_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_ui.add_child(logo_box)
-	var logo := MUI.label("مشوار السودان", 84, MUI.GOLD, 14)
+	var logo := MUI.label("مشوار السودان", 88, MUI.GOLD, 14)
 	logo_box.add_child(logo)
-	var sub := MUI.label("لعبة قيادة سودانية", 28, MUI.WHITE, 6)
+	var sub := MUI.label("لعبة قيادة سودانية", 32, MUI.WHITE, 6)
 	logo_box.add_child(sub)
 
 	# v1.2 — visible build label so the installed version is identifiable
@@ -113,26 +119,39 @@ func _build() -> void:
 	ver.offset_bottom = -18
 	_ui.add_child(ver)
 
-	# vehicle on the road
-	_car_holder = Control.new()
-	_car_holder.set_anchors_preset(Control.PRESET_FULL_RECT)
-	_car_holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_ui.add_child(_car_holder)
+	# vehicle on the road — a VBox band pins the car to the road line
+	# (wheels at 0.70) and centres it horizontally through containers,
+	# so it stays centred on any viewport (the old manual anchors put
+	# the car left of centre on the phone). Width 380 keeps the wheels
+	# clear of the buttons below.
+	_car_band = VBoxContainer.new()
+	_car_band.set_anchors_preset(Control.PRESET_TOP_WIDE)
+	_car_band.anchor_top = 0.48
+	_car_band.anchor_bottom = 0.70
+	_car_band.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_ui.add_child(_car_band)
+	var car_spacer := Control.new()
+	car_spacer.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	car_spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_car_band.add_child(car_spacer)
+	_car_center = CenterContainer.new()
+	_car_center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_car_band.add_child(_car_center)
 
 	# bottom buttons
 	var bottom := HBoxContainer.new()
 	bottom.anchor_top = 1.0
 	bottom.anchor_right = 1.0
 	bottom.anchor_bottom = 1.0
-	bottom.offset_top = -190
+	bottom.offset_top = -200
 	bottom.offset_bottom = -26
 	bottom.alignment = BoxContainer.ALIGNMENT_CENTER
 	bottom.add_theme_constant_override("separation", 46)
 	_ui.add_child(bottom)
-	_env_btn = MUI.button("", "blue", 24, Vector2(220, 120))
+	_env_btn = MUI.button("", "blue", 30, Vector2(260, 140))
 	_env_btn.pressed.connect(_open_env)
 	bottom.add_child(_env_btn)
-	var play := MUI.button("", "green", 78, Vector2(170, 170))
+	var play := MUI.button("", "green", 78, Vector2(180, 180))
 	var play_icon := MShape.new("play", MUI.WHITE, 84.0)
 	play_icon.set_anchors_preset(Control.PRESET_CENTER)
 	play_icon.offset_left = -42
@@ -145,7 +164,7 @@ func _build() -> void:
 	play.add_theme_stylebox_override("pressed", _round(MUI.KINDS["green"][2]))
 	play.pressed.connect(_on_play)
 	bottom.add_child(play)
-	_garage_btn = MUI.button("", "orange", 24, Vector2(220, 120))
+	_garage_btn = MUI.button("", "orange", 30, Vector2(260, 140))
 	_garage_btn.pressed.connect(_on_garage)
 	bottom.add_child(_garage_btn)
 
@@ -179,6 +198,45 @@ func _round(c: Color) -> StyleBoxFlat:
 	var s := MUI.box(c, 90, 5, 8)
 	return s
 
+# A gold sun (circle) for the sky, anchored top-right.
+func _sun() -> Panel:
+	var sun := Panel.new()
+	var st := StyleBoxFlat.new()
+	st.bg_color = Color("ffd23a")
+	st.set_corner_radius_all(45)
+	st.border_color = Color("e8a91c")
+	st.set_border_width_all(4)
+	sun.add_theme_stylebox_override("panel", st)
+	sun.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	sun.offset_left = -190
+	sun.offset_top = 110
+	sun.offset_right = -100
+	sun.offset_bottom = 200
+	sun.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return sun
+
+# A soft white cloud from three overlapping circles, placed by
+# fractional anchors so it scales with the viewport.
+func _cloud(ax: float, ay: float, sc: float) -> Control:
+	var c := Control.new()
+	c.anchor_left = ax
+	c.anchor_right = ax
+	c.anchor_top = ay
+	c.anchor_bottom = ay
+	c.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var puffs: Array = [[Vector2(0, 18), 26.0], [Vector2(28, 0), 34.0], [Vector2(62, 16), 24.0]]
+	for pair in puffs:
+		var p := Panel.new()
+		var st := StyleBoxFlat.new()
+		st.bg_color = Color(1, 1, 1, 0.88)
+		st.set_corner_radius_all(int(pair[1] * sc))
+		p.add_theme_stylebox_override("panel", st)
+		p.position = pair[0] * sc
+		p.size = Vector2(pair[1] * 2.0, pair[1] * 2.0) * sc
+		p.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		c.add_child(p)
+	return c
+
 func _on_audio_settings_changed(muted_value: bool, volume_value: float) -> void:
 	save.muted = muted_value
 	save.volume = volume_value
@@ -206,18 +264,9 @@ func _refresh() -> void:
 	(_best_pill.get_meta("label") as Label).text = "أفضل مسافة: %d م" % int(save.best_distance_m)
 	_env_btn.text = "البيئة\n%s" % Environments.name_for(save.selected_environment)
 	_garage_btn.text = "الكراج\n%s" % Vehicles.name_for(save.selected_vehicle)
-	for c in _car_holder.get_children():
+	for c in _car_center.get_children():
 		c.queue_free()
-	var car := MUI.vehicle_display(save.selected_vehicle, 460.0)
-	car.anchor_left = 0.5
-	car.anchor_right = 0.5
-	car.anchor_top = 0.70
-	car.anchor_bottom = 0.70
-	car.offset_left = -230.0
-	car.offset_right = 230.0
-	car.offset_top = -car.custom_minimum_size.y + 14.0
-	car.offset_bottom = 14.0
-	_car_holder.add_child(car)
+	_car_center.add_child(MUI.vehicle_display(save.selected_vehicle, 380.0))
 
 func _open_env() -> void:
 	_env_screen.refresh(save.selected_environment, save.total_coins, save.best_distance_m)

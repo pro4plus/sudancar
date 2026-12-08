@@ -213,3 +213,38 @@ Khaled's `pro4plus/sudancar` repo while keeping his arcade update.
   thumbnails), environment picker (Khartoum selected, Omdurman,
   locked card), finish result card (3 stars, 3000 m, 468 coins,
   retry/garage/menu buttons), gameplay HUD.
+
+## Main-menu redesign + garage fixes (phone verdict on build-6, 2026-12-08)
+
+- خالد installed build-6 (v1.2) and sent three phone screenshots
+  (menu, garage/lorry, env select): «ما مظبوط… الواجهة الرئيسية
+  تقدر تعملها بشكل افضل وخط أكبر» — make the main menu better,
+  with a bigger font.
+- **What the phone showed:** menu title/subtitle were fixed, but the
+  Hilux sat left of centre and its front wheel overlapped the
+  «البيئة» button; the garage lorry was cut off at the left edge;
+  the nav arrows were tall thin pills; button/pill text was small.
+  The env screen was fine.
+- **Root cause (measured):** `MUI.vehicle_display` sized its root to
+  the BODY only, but the wheels hang below the body (Hilux ~33 px,
+  lorry ~44 px at full size), so the display's true bottom is lower
+  than its rect — the menu car's wheels overlapped the buttons, and
+  containers centred the body instead of the whole vehicle. The menu
+  car also used manual anchors + offsets, which drifted left on the
+  phone's viewport.
+- **Fixes:**
+  - `vehicle_display` now includes the wheels' lowest point in the
+    root's minimum size (body stays its own height at the top).
+  - Menu car moved to a container band (VBox spacer + CenterContainer
+    pinned to the road line 0.70) instead of manual anchors.
+  - Bigger fonts: title 88, subtitle 32, pills 26, mute 22,
+    env/garage buttons 30 (260×140), play 180. Top bar 65→73 px.
+  - Sun + two clouds fill the empty sky.
+  - Garage: car display 440→420, car-box min (460,210)→(440,200);
+    nav arrows now `SIZE_SHRINK_CENTER` so they stay 64×64 instead
+    of stretching into tall pills.
+- **Validation:** headless import clean, 0 script errors. Menu
+  screenshot: title/subtitle separated and bigger, sun + clouds,
+  Hilux centred on the road with wheels clear of the buttons, bigger
+  button labels, v1.2 visible. Garage (lorry) screenshot: lorry
+  fully visible between two square arrows, strip + panel fit.

@@ -101,7 +101,7 @@ static func pill(text: String) -> PanelContainer:
 	s.content_margin_top = 4
 	s.content_margin_bottom = 4 + 3
 	p.add_theme_stylebox_override("panel", s)
-	var l := label(text, 22, WHITE, 4)
+	var l := label(text, 26, WHITE, 4)
 	p.add_child(l)
 	p.set_meta("label", l)
 	return p
@@ -143,15 +143,20 @@ static func dune(color: Color, left: float, right: float, top: float) -> Panel:
 static func vehicle_display(vehicle_id: String, width: float) -> Control:
 	var cfg = Vehicles.config_for(vehicle_id)
 	var s: float = width / (cfg.BODY_SIZE.x * cfg.BODY_SCALE)
+	var body_h: float = cfg.BODY_SIZE.y * cfg.BODY_SCALE * s
 	var root := Control.new()
-	root.custom_minimum_size = Vector2(width, cfg.BODY_SIZE.y * cfg.BODY_SCALE * s)
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var body := TextureRect.new()
 	body.texture = load(cfg.BODY_TEXTURE)
 	body.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	body.stretch_mode = TextureRect.STRETCH_SCALE
-	body.size = root.custom_minimum_size
+	body.size = Vector2(width, body_h)
 	root.add_child(body)
+	# The wheels hang below the body (Hilux ~33 px, lorry ~44 px at full
+	# size), so the display's true height includes them; otherwise
+	# containers centre the body only and the wheels overlap whatever
+	# sits below (the menu buttons).
+	var bottom: float = body_h
 	for pair in [[cfg.REAR_WHEEL_TEXTURE, cfg.REAR_PIVOT_PX], [cfg.FRONT_WHEEL_TEXTURE, cfg.FRONT_PIVOT_PX]]:
 		var tex: Texture2D = load(pair[0])
 		var sz: Vector2 = tex.get_size() * cfg.WHEEL_SPRITE_SCALE * s
@@ -162,6 +167,8 @@ static func vehicle_display(vehicle_id: String, width: float) -> Control:
 		w.size = sz
 		w.position = pair[1] * cfg.BODY_SCALE * s - sz / 2.0
 		root.add_child(w)
+		bottom = maxf(bottom, w.position.y + sz.y)
+	root.custom_minimum_size = Vector2(width, bottom)
 	return root
 
 static func stars(count: int, total: int = 3, size: int = 54) -> HBoxContainer:
