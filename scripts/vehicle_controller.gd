@@ -28,7 +28,7 @@ const T_TOP_SPEED_MS := 26.0    # m/s  brisker cruising speed without changing w
 const T_ACCEL := 82.0           # rad/s^2  quicker throttle response
 const T_BRAKE_TORQUE := 40.0    # N*m  both wheels
 const T_COAST_TORQUE := 0.8     # N*m  engine drag when no pedal
-const T_AIR_TORQUE := 18.0      # N*m  chassis torque in the air
+const T_AIR_TORQUE := 26.0      # N*m  chassis torque in the air — v1.3 flip fix: was 18.0, restored to the SOLVE value
 # SOLVE (2026-12-07): flip governor, ported from the redesign's proven
 # system (FIXES6/redesign: gated boost + PD levelling at 340 deg) and
 # rescaled to the port's units. The plain prototype torque gives only
@@ -43,7 +43,7 @@ const AIR_BOOST_AFTER_BIG := 0.35 # gate on big-air jumps (s)
 const AIR_BOOST_RAMP_END := 0.75 # ease into full flip torque rather than snapping into a fast spin
 const NORMAL_BOOST_MULT := 2.0   # boost on ordinary kickers / capped big jumps — SOLVE: the 2x on ORDINARY kickers over-rotates in the port (max_air_rot 89 deg vs 65 deg baseline — the torque cuts at 35 deg but momentum coasts the truck to near-vertical). Ordinary kickers now get base torque only (see ORDINARY_BOOST_MULT); 2x is kept as the big-jump ramp start.
 const ORDINARY_BOOST_MULT := 1.0 # boost on ordinary kickers (base torque only) — SOLVE (2026-12-07): port flights are long (1.3-3.5 s), so 2x spins the truck up to the 35 deg cap with so much momentum it coasts to ~89 deg on a street hop. Base torque keeps street hops near the baseline 65 deg; flips only happen on big jumps (ramp to PEAK).
-const AIR_BOOST_PEAK := 5.0     # slower, more controllable full flip on big jumps
+const AIR_BOOST_PEAK := 16.0     # v1.3 flip fix (2026-12-08): v1.3 cut this to 5.0 and the flip died — first big flight only 83 deg in 3.46 s (need 360). Restored to the SOLVE value that flips 388 deg; the v1.3 driving feel (torque 35, td 1.65) is kept.
 const AIR_MAX_W := 8.0           # rad/s spin cap (prototype units; /td in-game)
 const FLIP_LEVEL_AT := 6.196     # 355 deg — PD levelling engages past here. SOLVE (2026-12-07): was 5.934 (340 deg). The PD is a strong servo that CLAMPS the rotation at its target, so a 340 deg target meant the truck landed at 348 deg once the spin-up got fast enough to reach 340 deg early (PEAK 18 made hilux k=5 regress 388 -> 348 deg). 355 deg lets the truck's momentum carry it past 360 deg while the PD still catches it before a roof landing.
 const FLIP_LEVEL_KP_PER_I := 31.5
@@ -420,7 +420,7 @@ func _physics_process(dt: float) -> void:
 			# Ordinary road hops are not flip opportunities: keep their
 				# rotation gentle even when the player holds the pedal. Big
 				# jumps retain a higher cap so deliberate flips remain possible.
-				var spin_limit: float = (1.1 if not _air_on_big else 4.0) / td
+				var spin_limit: float = (1.1 if not _air_on_big else AIR_MAX_W) / td
 				if absf(chassis.angular_velocity) > spin_limit:
 					var spin_target: float = signf(chassis.angular_velocity) * spin_limit
 					chassis.angular_velocity = move_toward(chassis.angular_velocity, spin_target, AIR_SPIN_CAP_DECEL * dt)

@@ -281,3 +281,20 @@ Khaled's `pro4plus/sudancar` repo while keeping his arcade update.
   torque make a full 360° flip effectively impossible; the truck
   flies ~3.5 s but rotates ~83°. This was reported to خالد before
   the push; no APK was built from v1.3 yet — the flip decision is his.
+
+## v1.3 flip fix (2026-12-08) — after خالد chose «صلّح القلدة أول»
+
+- v1.3 as uploaded (ba4c733) could not flip: first big flight only
+  83° in 3.46 s (need 360°). Cause: AIR_BOOST_PEAK 16→5,
+  T_AIR_TORQUE 26→18, big-jump spin cap 8.0→4.0.
+- **Fix (targeted, driving feel kept):** restored only the
+  flip parameters to the SOLVE values — AIR_BOOST_PEAK 16,
+  T_AIR_TORQUE 26, big-jump spin cap back to AIR_MAX_W (8.0)/td.
+  Kept v1.3: torque 35, td 1.65, T_ANG_DAMP 0.65, COM +12 y,
+  motor reaction ×0.45, signed reverse.
+- **Validation:** flip test **PASS — 382°, landed on wheels,
+  377.9 m / 7.9 s** (v1.2: 388° at 704.2 m / 20.2 s — the flip
+  now comes earlier because the truck is faster). Modulated
+  finish **PASS — 3000.5 m / 483 coins** (the stronger boost
+  does not break the finish: gas is off in the air under
+  modulation, so the truck stays level over big jumps).
