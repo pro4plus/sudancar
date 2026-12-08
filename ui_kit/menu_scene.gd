@@ -1,6 +1,9 @@
 # Drop-in replacement for scripts/main_menu.gd (scene root is a Node2D).
 # Main screen: coins + best distance, logo, the selected vehicle on the
-# road, and three big buttons: Environment / PLAY / Garage.
+# road (left), and a right column of Environment card / Garage card /
+# big "ابدأ المشوار" button. Layout matches the phone screenshots
+# خالد sent (2026-12-08): cards with thumbnails on the right, truck
+# on the left over a Khartoum skyline, red/white road curb.
 extends Node2D
 
 var save: SaveManager
@@ -11,6 +14,10 @@ var _coins_pill: PanelContainer
 var _best_pill: PanelContainer
 var _env_btn: Button
 var _garage_btn: Button
+var _env_name_lbl: Label
+var _garage_name_lbl: Label
+var _env_thumb_box: Control
+var _garage_thumb_box: Control
 var _car_band: VBoxContainer
 var _car_center: CenterContainer
 var audio: AudioManager
@@ -39,21 +46,16 @@ func _build() -> void:
 	_layer.add_child(_ui)
 
 	_ui.add_child(MUI.gradient_bg(Color("5fb2e0"), Color("f6d9a0")))
-	_ui.add_child(MUI.dune(Color("d9a566"), -0.2, 0.7, 0.55))
-	_ui.add_child(MUI.dune(Color("c4894a"), 0.35, 1.25, 0.62))
+	# Khartoum skyline backdrop behind the truck (left ~62%).
+	_ui.add_child(_skyline())
 	var road := ColorRect.new()
 	road.color = Color("2a292c")
-	road.anchor_top = 0.70
+	road.anchor_top = 0.76
 	road.anchor_right = 1.0
 	road.anchor_bottom = 1.0
 	_ui.add_child(road)
-	var curb := ColorRect.new()
-	curb.color = Color("e9e2cf")
-	curb.anchor_top = 0.70
-	curb.anchor_right = 1.0
-	curb.anchor_bottom = 0.70
-	curb.offset_bottom = 8
-	_ui.add_child(curb)
+	# red/white dashed curb on the road line.
+	_ui.add_child(_curb())
 
 	# top bar
 	var top := HBoxContainer.new()
@@ -81,29 +83,31 @@ func _build() -> void:
 	_volume_slider.value_changed.connect(func(value: float) -> void: audio.set_volume(value / 100.0))
 	top.add_child(_volume_slider)
 
-	# sun + clouds fill the empty sky between the title and the dunes.
+	# sun + clouds fill the empty sky between the title and the road.
 	_ui.add_child(_sun())
 	_ui.add_child(_cloud(0.06, 0.47, 1.0))
 	_ui.add_child(_cloud(0.72, 0.46, 0.8))
 
-	# logo — stacked in a VBox so the title and subtitle never overlap.
-	# Measured (2026-12-08): the Arabic font's line height makes both
-	# labels taller than their offset boxes (title min 179 px at 84 pt,
-	# subtitle min 61 px at 28 pt), so the old absolute offsets put the
-	# subtitle on top of the title's lower edge.
+	# logo — left-aligned over the truck area (not centred: the right
+	# column holds the cards, so the title sits above the truck).
 	var logo_box := VBoxContainer.new()
-	logo_box.set_anchors_preset(Control.PRESET_TOP_WIDE)
+	logo_box.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	logo_box.offset_left = 40
 	logo_box.offset_top = 76
+	logo_box.offset_right = 720
 	logo_box.offset_bottom = 336
-	logo_box.add_theme_constant_override("separation", 2)
+	logo_box.add_theme_constant_override("separation", 12)
 	logo_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_ui.add_child(logo_box)
 	var logo := MUI.label("مشوار السودان", 88, MUI.GOLD, 14)
+	logo.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	logo_box.add_child(logo)
-	var sub := MUI.label("لعبة قيادة سودانية", 32, MUI.WHITE, 6)
+	var sub := MUI.pill("لعبة قيادة سودانية")
+	sub.get_meta("label").add_theme_font_size_override("font_size", 30)
+	sub.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	logo_box.add_child(sub)
 
-	# v1.3 — visible build label so the installed version is identifiable
+	# v1.6 — visible build label so the installed version is identifiable
 	# on the phone (Latin text, engine default font — the Arabic font's
 	# line height makes the label 50 px tall and it would run off the
 	# bottom edge; same pattern as the old menu's version label).
@@ -119,15 +123,15 @@ func _build() -> void:
 	ver.offset_bottom = -18
 	_ui.add_child(ver)
 
-	# vehicle on the road — a VBox band pins the car to the road line
-	# (wheels at 0.70) and centres it horizontally through containers,
-	# so it stays centred on any viewport (the old manual anchors put
-	# the car left of centre on the phone). Width 380 keeps the wheels
-	# clear of the buttons below.
+	# vehicle on the road — left side, a VBox band pins the car to the
+	# road line (wheels at 0.76) and centres it inside the left ~62%
+	# of the screen, so it stays clear of the right column on any
+	# viewport. Width 380 keeps the wheels clear of the cards.
 	_car_band = VBoxContainer.new()
-	_car_band.set_anchors_preset(Control.PRESET_TOP_WIDE)
-	_car_band.anchor_top = 0.48
-	_car_band.anchor_bottom = 0.70
+	_car_band.anchor_left = 0.0
+	_car_band.anchor_right = 0.62
+	_car_band.anchor_top = 0.50
+	_car_band.anchor_bottom = 0.76
 	_car_band.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_ui.add_child(_car_band)
 	var car_spacer := Control.new()
@@ -138,35 +142,34 @@ func _build() -> void:
 	_car_center.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_car_band.add_child(_car_center)
 
-	# bottom buttons
-	var bottom := HBoxContainer.new()
-	bottom.anchor_top = 1.0
-	bottom.anchor_right = 1.0
-	bottom.anchor_bottom = 1.0
-	bottom.offset_top = -200
-	bottom.offset_bottom = -26
-	bottom.alignment = BoxContainer.ALIGNMENT_CENTER
-	bottom.add_theme_constant_override("separation", 46)
-	_ui.add_child(bottom)
-	_env_btn = MUI.button("", "blue", 30, Vector2(260, 140))
+	# right column: environment card / garage card / big play button.
+	var right := VBoxContainer.new()
+	right.anchor_left = 0.63
+	right.anchor_right = 1.0
+	right.anchor_top = 0.30
+	right.anchor_bottom = 0.96
+	right.offset_left = -8
+	right.offset_right = -28
+	right.offset_top = 0
+	right.offset_bottom = -24
+	right.add_theme_constant_override("separation", 16)
+	_ui.add_child(right)
+	_env_btn = _menu_card("blue", "البيئة")
 	_env_btn.pressed.connect(_open_env)
-	bottom.add_child(_env_btn)
-	var play := MUI.button("", "green", 78, Vector2(180, 180))
-	var play_icon := MShape.new("play", MUI.WHITE, 84.0)
-	play_icon.set_anchors_preset(Control.PRESET_CENTER)
-	play_icon.offset_left = -42
-	play_icon.offset_right = 42
-	play_icon.offset_top = -48
-	play_icon.offset_bottom = 36
-	play.add_child(play_icon)
-	play.add_theme_stylebox_override("normal", _round(MUI.KINDS["green"][0]))
-	play.add_theme_stylebox_override("hover", _round(MUI.KINDS["green"][1]))
-	play.add_theme_stylebox_override("pressed", _round(MUI.KINDS["green"][2]))
-	play.pressed.connect(_on_play)
-	bottom.add_child(play)
-	_garage_btn = MUI.button("", "orange", 30, Vector2(260, 140))
+	right.add_child(_env_btn)
+	_garage_btn = _menu_card("orange", "الكراج")
 	_garage_btn.pressed.connect(_on_garage)
-	bottom.add_child(_garage_btn)
+	right.add_child(_garage_btn)
+	var play := MUI.button("ابدأ المشوار", "green", 40, Vector2(340, 110))
+	var play_icon := MShape.new("play", MUI.WHITE, 44.0)
+	play_icon.set_anchors_preset(Control.PRESET_CENTER_RIGHT)
+	play_icon.offset_left = -64
+	play_icon.offset_right = -20
+	play_icon.offset_top = -26
+	play_icon.offset_bottom = 18
+	play.add_child(play_icon)
+	play.pressed.connect(_on_play)
+	right.add_child(play)
 
 	_env_screen = MEnvScreen.new()
 	_env_screen.visible = false
@@ -197,6 +200,132 @@ func _build() -> void:
 func _round(c: Color) -> StyleBoxFlat:
 	var s := MUI.box(c, 90, 5, 8)
 	return s
+
+# A menu card: a tappable button with a thumbnail on the left and a
+# title + name label on the right. The thumbnail box and name label
+# are rebuilt in _refresh() when the selection changes.
+func _menu_card(kind: String, title: String) -> Button:
+	var b := MUI.button("", kind, 26, Vector2(340, 120))
+	var row := HBoxContainer.new()
+	row.set_anchors_preset(Control.PRESET_FULL_RECT)
+	row.add_theme_constant_override("separation", 12)
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	b.add_child(row)
+	var thumb := Control.new()
+	thumb.custom_minimum_size = Vector2(150, 88)
+	thumb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_child(thumb)
+	var labels := VBoxContainer.new()
+	labels.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	labels.alignment = BoxContainer.ALIGNMENT_CENTER
+	labels.add_theme_constant_override("separation", 2)
+	labels.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_child(labels)
+	var t := MUI.label(title, 22, MUI.GOLD, 4)
+	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	labels.add_child(t)
+	var n := MUI.label("", 22, MUI.WHITE, 4)
+	n.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	labels.add_child(n)
+	if title == "البيئة":
+		_env_thumb_box = thumb
+		_env_name_lbl = n
+	else:
+		_garage_thumb_box = thumb
+		_garage_name_lbl = n
+	return b
+
+# Khartoum skyline backdrop: muted building silhouettes, a water
+# tower (left) and a minaret (centre), sitting on the road line.
+# One muted tone, low contrast — a backdrop, not the focus.
+func _skyline() -> Control:
+	var sky := Control.new()
+	sky.anchor_right = 0.62
+	sky.anchor_top = 0.42
+	sky.anchor_bottom = 0.76
+	sky.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var tone := Color("a8875e")
+	var tone2 := Color("96744e")
+	var buildings: Array = [
+		[0.02, 0.16, 0.40, tone], [0.18, 0.30, 0.22, tone2],
+		[0.32, 0.44, 0.48, tone], [0.46, 0.58, 0.30, tone2],
+		[0.60, 0.72, 0.52, tone], [0.74, 0.86, 0.36, tone2],
+		[0.88, 0.99, 0.46, tone],
+	]
+	for b in buildings:
+		var p := Panel.new()
+		var st := StyleBoxFlat.new()
+		st.bg_color = b[3]
+		p.add_theme_stylebox_override("panel", st)
+		p.anchor_left = b[0]
+		p.anchor_right = b[1]
+		p.anchor_top = b[2]
+		p.anchor_bottom = 1.0
+		p.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		sky.add_child(p)
+	# water tower (left): post + round tank.
+	var post := Panel.new()
+	var pst := StyleBoxFlat.new()
+	pst.bg_color = tone2
+	post.add_theme_stylebox_override("panel", pst)
+	post.anchor_left = 0.09
+	post.anchor_right = 0.105
+	post.anchor_top = 0.30
+	post.anchor_bottom = 1.0
+	post.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	sky.add_child(post)
+	var tank := Panel.new()
+	var tst := StyleBoxFlat.new()
+	tst.bg_color = tone2
+	tst.set_corner_radius_all(22)
+	tank.add_theme_stylebox_override("panel", tst)
+	tank.anchor_left = 0.055
+	tank.anchor_right = 0.14
+	tank.anchor_top = 0.12
+	tank.anchor_bottom = 0.34
+	tank.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	sky.add_child(tank)
+	# minaret (centre): thin tower + small dome.
+	var tower := Panel.new()
+	var tst2 := StyleBoxFlat.new()
+	tst2.bg_color = tone
+	tower.add_theme_stylebox_override("panel", tst2)
+	tower.anchor_left = 0.50
+	tower.anchor_right = 0.515
+	tower.anchor_top = 0.05
+	tower.anchor_bottom = 1.0
+	tower.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	sky.add_child(tower)
+	var dome := Panel.new()
+	var dst := StyleBoxFlat.new()
+	dst.bg_color = tone
+	dst.set_corner_radius_all(12)
+	dome.add_theme_stylebox_override("panel", dst)
+	dome.anchor_left = 0.492
+	dome.anchor_right = 0.523
+	dome.anchor_top = 0.0
+	dome.anchor_bottom = 0.08
+	dome.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	sky.add_child(dome)
+	return sky
+
+# Red/white dashed curb along the road line.
+func _curb() -> Control:
+	var c := HBoxContainer.new()
+	c.anchor_top = 0.76
+	c.anchor_right = 1.0
+	c.anchor_bottom = 0.76
+	c.offset_bottom = 8
+	c.add_theme_constant_override("separation", 0)
+	c.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	for i in 32:
+		var seg := ColorRect.new()
+		seg.color = Color("c0392b") if i % 2 == 0 else Color("f5f0e6")
+		seg.custom_minimum_size = Vector2(40, 8)
+		seg.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		seg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		c.add_child(seg)
+	return c
 
 # A gold sun (circle) for the sky, anchored top-right.
 func _sun() -> Panel:
@@ -262,8 +391,28 @@ func _bind_clicks(node: Node) -> void:
 func _refresh() -> void:
 	(_coins_pill.get_meta("label") as Label).text = "العملات: %d" % save.total_coins
 	(_best_pill.get_meta("label") as Label).text = "أفضل مسافة: %d م" % int(save.best_distance_m)
-	_env_btn.text = "البيئة\n%s" % Environments.name_for(save.selected_environment)
-	_garage_btn.text = "الكراج\n%s" % Vehicles.name_for(save.selected_vehicle)
+	# environment card: name + preview thumbnail (same LOOK as the
+	# environment picker).
+	if _env_name_lbl != null:
+		_env_name_lbl.text = Environments.name_for(save.selected_environment)
+	if _env_thumb_box != null:
+		for c in _env_thumb_box.get_children():
+			c.queue_free()
+		var look: Array = MEnvScreen.LOOK.get(save.selected_environment, MEnvScreen.LOOK["khartoum"])
+		_env_thumb_box.add_child(MUI.gradient_bg(look[0], look[1]))
+		var road := ColorRect.new()
+		road.color = look[2]
+		road.anchor_top = 0.72
+		road.anchor_right = 1.0
+		road.anchor_bottom = 1.0
+		_env_thumb_box.add_child(road)
+	# garage card: name + vehicle thumbnail.
+	if _garage_name_lbl != null:
+		_garage_name_lbl.text = Vehicles.name_for(save.selected_vehicle)
+	if _garage_thumb_box != null:
+		for c in _garage_thumb_box.get_children():
+			c.queue_free()
+		_garage_thumb_box.add_child(MUI.vehicle_display(save.selected_vehicle, 150.0))
 	for c in _car_center.get_children():
 		c.queue_free()
 	_car_center.add_child(MUI.vehicle_display(save.selected_vehicle, 380.0))

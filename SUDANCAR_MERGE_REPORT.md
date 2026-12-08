@@ -368,3 +368,26 @@ Khaled's `pro4plus/sudancar` repo while keeping his arcade update.
   — 391°, landed on wheels, 383.1 m / 8.1 s**; modulated finish
   test running at push time (v1.6 before the revert: PASS
   3000.4 m / 890 coins).
+
+## Menu redesign from his phone screenshots (2026-12-08)
+
+- خالد sent 6 phone screenshots + «طبق التعديلات دي». The env /
+  garage / gameplay / result / pause screens already matched the
+  v1.3 UI; the MAIN MENU in his screenshots was a different design,
+  so the menu was rebuilt to match it (ui_kit/menu_scene.gd):
+  truck on the LEFT over a Khartoum skyline (muted buildings,
+  water tower, minaret) with a red/white dashed road curb;
+  title left-aligned with a compact subtitle pill; right column
+  of an Environment CARD (preview thumbnail + name), a Garage
+  CARD (vehicle thumbnail + name), and a big rectangular green
+  «ابدأ المشوار» button with a play triangle. Top bar, sun,
+  clouds and the v1.6 label are unchanged.
+- Lesson: the sandbox viewport is 1542x720 while the screenshot
+  is 1024x478, so fixed-pixel thumbnails look smaller in the
+  screenshot than in game coordinates — the card thumbnails were
+  widened to 150 px so their share of the card matches his
+  screenshots. (A temporary MENU-RECTS debug print was added and
+  removed again in the same round.)
+- Validation: menu screenshot matches his layout; autotest
+  **138.0 m / 29 coins**; flip **PASS — 395°, landed on wheels,
+  383.1 m / 8.1 s**. (Pure Hill Climb air control unchanged.)
