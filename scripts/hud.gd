@@ -248,6 +248,7 @@ var _pause_overlay: Control
 var _mute_btn: Button
 var _vol_slider: HSlider
 var _gameover_overlay: Control
+var _go_title: Label
 var _go_distance: Label
 var _go_coins: Label
 var _go_best: Label
@@ -513,9 +514,9 @@ func _build_gameover_overlay() -> void:
 	add_child(_gameover_overlay)
 	_gameover_overlay.add_child(_overlay_dim())
 	var box := _overlay_panel(_gameover_overlay, Vector2(560, 420))
-	var title := _make_label("انتهت الجولة!", 36, _font_bold)
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	box.add_child(title)
+	_go_title = _make_label("انتهت الجولة!", 36, _font_bold)
+	_go_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	box.add_child(_go_title)
 	_go_distance = _make_label("المسافة: 0 م", 28, _font_bold)
 	_go_distance.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	box.add_child(_go_distance)
@@ -635,7 +636,8 @@ func show_pause(value: bool) -> void:
 	if value:
 		_refresh_audio_controls()
 
-func show_game_over(distance_m: float, coins: int, best_m: float, total_coins: int, is_new_best: bool) -> void:
+func show_game_over(distance_m: float, coins: int, best_m: float, total_coins: int, is_new_best: bool, reason: String) -> void:
+	_go_title.text = "انقلبت المركبة!" if reason == "flip" else "نفد الوقود!" if reason == "fuel" else "انتهت الجولة!"
 	_go_distance.text = "المسافة: %d م" % int(distance_m)
 	_go_coins.text = "العملات: %d" % coins
 	_go_best.text = "أفضل مسافة: %d م" % int(best_m)

@@ -302,6 +302,8 @@ func _motor(w: RigidBody2D, target: float, max_t: float, dt: float) -> void:
 	chassis.apply_torque(-t)
 
 func _physics_process(dt: float) -> void:
+	if chassis.freeze:
+		return
 	_solve_wheel(rear_wheel, dt)
 	_solve_wheel(front_wheel, dt)
 
@@ -330,7 +332,7 @@ func _physics_process(dt: float) -> void:
 		target = top_w
 		tr = torque_px
 	elif want_brake:
-		if vx_ms < T_REVERSE_BELOW_MS and vx_ms > -5.0:
+		if absf(vx_ms) < T_REVERSE_BELOW_MS:
 			reverse = true
 			target = -top_w * T_REVERSE_FRAC
 			tr = torque_px * 0.6
@@ -437,6 +439,18 @@ func _physics_process(dt: float) -> void:
 
 func _is_airborne() -> bool:
 	return rear_wheel.get_contact_count() == 0 and front_wheel.get_contact_count() == 0
+
+func stop_for_result() -> void:
+	# A run result is a hard stop, not just a UI overlay: clear held inputs
+	# and freeze the complete vehicle so it cannot roll away behind the card.
+	gas = false
+	brake = false
+	reverse = false
+	auto_gas = false
+	for body in [chassis, rear_wheel, front_wheel]:
+		body.linear_velocity = Vector2.ZERO
+		body.angular_velocity = 0.0
+		body.freeze = true
 
 func reset_to(pos: Vector2, keep_frozen: bool = false) -> void:
 	# Teleport through the physics server (FIXES2: setting global_position

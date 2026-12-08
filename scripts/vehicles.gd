@@ -5,12 +5,9 @@
 class_name Vehicles
 extends RefCounted
 
-# Stage 6 — TEST UNLOCK: while this is true, ALL vehicles are selectable
-# in the garage WITHOUT purchase (prices stay visible on the cards, but
-# buying is bypassed). Set it back to false to restore purchase gating —
-# the save file is never touched by the unlock (owned_vehicles stays as
-# saved), so flipping the flag restores the old behaviour exactly.
-const TEST_UNLOCK_ALL := true
+# Test-only shortcut. Keep disabled in normal builds so vehicle prices,
+# ownership, and the garage's purchase flow remain meaningful.
+const TEST_UNLOCK_ALL := false
 
 # Stage 5C: nine vehicles — the Hilux family first (81 is the original,
 # renamed from "هايلوكس أبيض"; 80/82/83 are the new model-year variants),

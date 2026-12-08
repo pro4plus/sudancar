@@ -63,9 +63,9 @@ func _ready() -> void:
 	vehicle.vehicle_id = save.selected_vehicle
 	add_child(vehicle)
 	# Parked showcase on the LEFT of the screen (UI lives on the right):
-	# truck at world x=-320 renders at screen x≈180, clear of the buttons.
+	# x=-220 keeps the full body in frame with clear space before the card.
 	# Parked by wheel_drop() so the wheels sit exactly on the ground.
-	vehicle.reset_to(Vector2(-320, -vehicle.wheel_drop() - 2), true)
+	vehicle.reset_to(Vector2(-220, -vehicle.wheel_drop() - 2), true)
 	# Parked showcase: freeze all bodies so nothing moves or falls.
 	vehicle.chassis.freeze = true
 	vehicle.rear_wheel.freeze = true
@@ -292,17 +292,18 @@ func _build_ui() -> void:
 	version_label.add_theme_color_override("font_color", Color(1, 1, 1, 0.6))
 	ui.add_child(version_label)
 
-	# Temporary diagnostic overlay (see _update_debug). Centre-anchored
-	# like the title so it renders on the phone too.
-	_debug_label = _make_label("", 14, false)
-	_debug_label.remove_theme_font_override("font")
-	_debug_label.layout_direction = Control.LAYOUT_DIRECTION_LTR
-	_debug_label.set_anchors_preset(Control.PRESET_CENTER_TOP)
-	_debug_label.position = Vector2(-600, 260)
-	_debug_label.size = Vector2(1200, 160)
-	_debug_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_debug_label.add_theme_color_override("font_color", Color(1, 1, 0.6))
-	ui.add_child(_debug_label)
+	# Optional diagnostic overlay; enable explicitly with --debug-menu.
+	if "--debug-menu" in OS.get_cmdline_user_args() \
+		or "--debug-menu" in OS.get_cmdline_args():
+		_debug_label = _make_label("", 14, false)
+		_debug_label.remove_theme_font_override("font")
+		_debug_label.layout_direction = Control.LAYOUT_DIRECTION_LTR
+		_debug_label.set_anchors_preset(Control.PRESET_CENTER_TOP)
+		_debug_label.position = Vector2(-600, 260)
+		_debug_label.size = Vector2(1200, 160)
+		_debug_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		_debug_label.add_theme_color_override("font_color", Color(1, 1, 0.6))
+		ui.add_child(_debug_label)
 
 
 # Record a control's layout spec and apply it now. Offsets are set

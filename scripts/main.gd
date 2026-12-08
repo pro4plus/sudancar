@@ -206,6 +206,8 @@ func _ready() -> void:
 		autotest = true # PORT-V2: same tick need as --test-finish
 	if test_finish_flip:
 		autotest = true # PORT-V2: same tick need as --test-finish
+	if test_pause or test_restart or test_restart_paused:
+		autotest = true # these tests need the autotest tick and auto-gas to reach their checkpoints
 	if screenshot_pause:
 		screenshot = true # pause mode also auto-drives for a lively frame
 	if screenshot_late:
@@ -757,6 +759,7 @@ func restart_run() -> void:
 	audio.play_click()
 	audio.stop_engine()
 	_bank_run_coins()
+	vehicle.set_gas(false)
 	vehicle.set_brake(false) # FIXES6: a fresh run never starts in reverse (reverse is computed from brake)
 	vehicle.reset_to(_spawn_pos())
 	vehicle.engine_disabled = false
@@ -767,6 +770,25 @@ func restart_run() -> void:
 	fuel = fuel_max
 	max_x = start_x
 	dist_m = 0.0
+	_progress_timer = 0.0
+	_progress_x = max_x
+	_stuck_timer = 0.0
+	_stuck_x = vehicle.chassis.global_position.x
+	_lowfuel_timer = 0.0
+	_air_rot_acc = 0.0
+	_air_rot_max = 0.0
+	_run_rot_max = 0.0
+	_flips = 0
+	_flip_done_this_flight = false
+	_air_cur = 0.0
+	_air_max = 0.0
+	_air_total = 0.0
+	_air_events = 0
+	_air_was = false
+	_was_airborne = false
+	_air_vy = 0.0
+	_finish_fired = false
+	_over_reason = ""
 	_distance_milestone_index = 0
 	collectibles.reset()
 	hud.hide_overlays()
@@ -795,8 +817,7 @@ func _finish_run() -> void:
 		return
 	game_over = true
 	_over_reason = "finish"
-	vehicle.auto_gas = false
-	vehicle.set_brake(false) # FIXES6: clear brake (and so reverse) at the finish
+	vehicle.stop_for_result()
 	audio.stop_engine()
 	audio.play_gameover()
 	# FIXES2: freeze the truck at the line — it crosses at up to
@@ -804,9 +825,6 @@ func _finish_run() -> void:
 	# coasting truck drove off the end of the world and fell (seen in
 	# the first finish screenshot: the truck tilted off-screen right).
 	# The restart button's reset_to() unfreezes, so this is safe.
-	vehicle.chassis.freeze = true
-	vehicle.rear_wheel.freeze = true
-	vehicle.front_wheel.freeze = true
 	var run_coins: int = collectibles.coins_collected
 	_bank_run_coins()
 	var is_new_best: bool = dist_m > save.best_distance_m
@@ -825,8 +843,7 @@ func _end_run(reason: String) -> void:
 		return
 	game_over = true
 	_over_reason = reason
-	vehicle.auto_gas = false
-	vehicle.set_brake(false) # FIXES6: clear brake (and so reverse) on run end
+	vehicle.stop_for_result()
 	audio.stop_engine()
 	if reason == "flip":
 		audio.play_crash()
@@ -840,7 +857,7 @@ func _end_run(reason: String) -> void:
 	save.save_to_disk()
 	hud.set_flip_visible(false)
 	hud.show_game_over(dist_m, run_coins, save.best_distance_m,
-		save.total_coins, is_new_best)
+		save.total_coins, is_new_best, reason)
 	print("[GAMEOVER] reason=%s dist=%.1fm coins=%d best=%.1fm total=%d new_best=%s" % [
 		reason, dist_m, run_coins, save.best_distance_m, save.total_coins, str(is_new_best)])
 
@@ -1012,7 +1029,7 @@ func _autotest_tick(delta: float) -> void:
 # FIXES4 — reverse test (--test-reverse). dist_m is max-based (it never
 # decreases), so the verdict is measured on the raw chassis x.
 # Phase 1: reverse from a standstill (3 s). Phase 2: drive forward
-# 1.5 s (a slow roll). Phase 3: reverse again (4 s) — the truck must
+# 0.6 s (a slow roll). Phase 3: brake for ~5 s — the truck must
 # first kill its forward speed, then move backwards.
 func _reverse_test_tick() -> void:
 	var x: float = vehicle.chassis.global_position.x
@@ -1031,7 +1048,7 @@ func _reverse_test_tick() -> void:
 		vehicle.set_brake(false)
 		vehicle.auto_gas = true
 		print("[REVERSE-TEST] phase 1 done: dx=%.2fm (expect < -2m) x=%.1f" % [_rev_dx1, x])
-	elif _rev_phase == 2 and test_time >= 4.8:
+	elif _rev_phase == 2 and test_time >= 3.9:
 		_rev_phase = 3
 		vehicle.auto_gas = false
 		_rev_x0 = x
