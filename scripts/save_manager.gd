@@ -9,6 +9,7 @@ const SAVE_PATH := "user://save.cfg"
 
 var best_distance_m := 0.0
 var total_coins := 0
+var environment_records: Dictionary = {}
 # Stage 4 upgrade levels (0..5 each), section "upgrades". Old saves without
 # the section load as 0 (stock) — the progress section is untouched.
 var engine_level := 0
@@ -35,6 +36,7 @@ func load_from_disk() -> void:
 	if err != OK:
 		best_distance_m = 0.0
 		total_coins = 0
+		environment_records = {}
 		engine_level = 0
 		fuel_level = 0
 		tires_level = 0
@@ -47,6 +49,8 @@ func load_from_disk() -> void:
 		return
 	best_distance_m = float(cfg.get_value("progress", "best_distance_m", 0.0))
 	total_coins = int(cfg.get_value("progress", "total_coins", 0))
+	var records = cfg.get_value("progress", "environment_records", {})
+	environment_records = records if records is Dictionary else {}
 	engine_level = clampi(int(cfg.get_value("upgrades", "engine_level", 0)), 0, Upgrades.MAX_LEVEL)
 	fuel_level = clampi(int(cfg.get_value("upgrades", "fuel_level", 0)), 0, Upgrades.MAX_LEVEL)
 	tires_level = clampi(int(cfg.get_value("upgrades", "tires_level", 0)), 0, Upgrades.MAX_LEVEL)
@@ -74,6 +78,7 @@ func save_to_disk() -> void:
 	var cfg := ConfigFile.new()
 	cfg.set_value("progress", "best_distance_m", best_distance_m)
 	cfg.set_value("progress", "total_coins", total_coins)
+	cfg.set_value("progress", "environment_records", environment_records)
 	cfg.set_value("upgrades", "engine_level", engine_level)
 	cfg.set_value("upgrades", "fuel_level", fuel_level)
 	cfg.set_value("upgrades", "tires_level", tires_level)

@@ -298,3 +298,40 @@ Khaled's `pro4plus/sudancar` repo while keeping his arcade update.
   finish **PASS — 3000.5 m / 483 coins** (the stronger boost
   does not break the finish: gas is off in the air under
   modulation, so the truck stays level over big jumps).
+
+## v1.6 (his zip, 2026-12-08) — uploaded to sudancar
+
+- Version 1.6 (code 6), based on b5c0277 (includes the v1.3 flip fix).
+- **New: manual pitch control in the air** (replaces the SOLVE flip
+  governor): pedals steer the truck — gas = nose-up, brake =
+  nose-down, target spin 4.2 rad/s (later 5.0, see speed fix);
+  motor reaction 0 in the air; reverse only when grounded.
+  The governor constants remain but are unused.
+- **New: stunt rewards (V1.5)** — airtime + full turns pay coins,
+  settled only on an upright wheel landing (roof contact voids it);
+  "دوران ناجح" / "قفزة رائعة" banner + coin sound.
+- **New: distance milestone rewards** — reaching a milestone pays
+  coins (max(5, milestone/50)) with an "إنجاز X م" banner.
+- **New: per-environment records** — best distance saved per env
+  (`save.environment_records`), shown on each env card.
+- **Env screen:** single row of 4 cards (was 2x2), taller previews
+  with dunes, per-env best distance, light background.
+- **Menu/garage/result/HUD/theme:** brighter palette (sky, green
+  dunes, brown road), smaller title (66), Play now says "انطلق!",
+  garage light background + smaller car, result "انتهى المشوار"
+  + "الدورات الهوائية", HUD air-hint label ("تحكم بالميل: فرامل
+  للأسفل وبنزين للأعلى") + coloured action buttons + reward banners.
+- **Speed fix (2026-12-08, by the agent — خالد: «لا تخليها ابطا»):**
+  v1.6 as sent was SLOW — 8 s autotest 110.8 m (v1.3: 210.2 m)
+  because the manual spin ran on EVERY hop and pitched the truck
+  nose-up on each kicker. Fix: the spin now only runs on big
+  jumps; ordinary hops level the truck. The big-jump flag is
+  latched on the GROUND and frozen in the AIR (a latch updated in
+  the air re-fires past the window and cuts the spin mid-flip);
+  flight state only resets after 0.2 s on the ground. Target spin
+  raised 4.2 -> 5.0 rad/s so the flip completes in the available
+  airtime.
+- **Validation:** autotest **195.2 m / 44 coins** (v1.3: 210.2 m);
+  flip test **PASS — 399°, landed on wheels, 398.4 m / 9.2 s**
+  (v1.3+fix: 382°); modulated finish test running at push time
+  (v1.6 before the fix: PASS 3000.3 m / 872 coins).

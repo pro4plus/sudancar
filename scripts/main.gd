@@ -492,9 +492,38 @@ func _check_distance_milestones() -> void:
 		reached_milestone = target_m
 		_distance_milestone_index += 1
 	if reached_milestone > 0.0:
-		hud.show_distance_milestone(int(reached_milestone))
+		var reward: int = maxi(5, int(reached_milestone / 50.0))
+		collectibles.coins_collected += reward
+		hud.show_reward("إنجاز %d م" % int(reached_milestone), reward)
 		if audio != null:
 			audio.play_coin()
+
+# V1.5: rewards are settled only on an upright wheel landing.
+var _reward_air_time: float = 0.0
+var _reward_air_rotation: float = 0.0
+var _reward_roof_contact: bool = false
+
+func _update_stunt_reward(delta: float, airborne: bool) -> void:
+	if airborne:
+		_reward_air_time += delta
+		_reward_air_rotation += vehicle.chassis.angular_velocity * delta
+		if vehicle.chassis.get_contact_count() > 0:
+			_reward_roof_contact = true
+		return
+	if _reward_air_time > 0.0:
+		var upright: bool = Vector2.UP.rotated(vehicle.chassis.rotation).y < -0.5
+		if upright and not _reward_roof_contact and vehicle.chassis.get_contact_count() == 0:
+			var turns: int = int(absf(_reward_air_rotation) / TAU)
+			var reward: int = turns * 30
+			if _reward_air_time >= 0.8:
+				reward += mini(30, int(_reward_air_time * 5.0))
+			if reward > 0:
+				collectibles.coins_collected += reward
+				hud.show_reward("دوران ناجح" if turns > 0 else "قفزة رائعة", reward)
+				audio.play_coin()
+		_reward_air_time = 0.0
+		_reward_air_rotation = 0.0
+		_reward_roof_contact = false
 
 func _physics_process(delta: float) -> void:
 	if get_tree().paused or game_over or vehicle == null or camera == null:
@@ -536,6 +565,7 @@ func _process(delta: float) -> void:
 		audio.update_engine(clampf(maxf(wheel_rpm, speed_kmh / (vehicle.max_speed_px * TerrainGenerator.METERS_PER_PX * 3.6)), 0.0, 1.0), want_gas, fuel > 0.0, delta)
 		var airborne: bool = vehicle.rear_wheel.get_contact_count() == 0 \
 			and vehicle.front_wheel.get_contact_count() == 0
+		_update_stunt_reward(delta, airborne)
 		# FIXES2: street air tracking (autotest): count + time every
 		# both-wheels-off moment, so the jump fix can be measured
 		# before/after on the real street, not just the test track.
@@ -788,6 +818,9 @@ func restart_run() -> void:
 	_run_rot_max = 0.0
 	_flips = 0
 	_flip_done_this_flight = false
+	_reward_air_time = 0.0
+	_reward_air_rotation = 0.0
+	_reward_roof_contact = false
 	_air_cur = 0.0
 	_air_max = 0.0
 	_air_total = 0.0
@@ -812,11 +845,14 @@ func restart_run() -> void:
 # — game over, manual restart, or quitting to the menu. Best distance is
 # updated on game over only.
 func _bank_run_coins() -> void:
+	if _banked:
+		return
 	var run_coins: int = collectibles.coins_collected
-	if run_coins > 0 and not _banked:
-		save.total_coins += run_coins
-		_banked = true
-		save.save_to_disk()
+	save.total_coins += run_coins
+	var env: String = TerrainGenerator.environment_id
+	save.environment_records[env] = maxf(float(save.environment_records.get(env, 0.0)), dist_m)
+	_banked = true
+	save.save_to_disk()
 
 # FIXES2 — finish line: crossing 3000 m ends the run as a WIN (not a
 # game over). Same banking + best-distance rules as a game over, but

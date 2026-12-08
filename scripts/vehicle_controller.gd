@@ -106,9 +106,11 @@ var _wheel_r_px := 40.0
 var _wheel_inertia := 1.0
 var _mot := 0.0 # ramped engine target (rad/s, Godot sign: + = forward)
 var _pivots := {}
+var _air_input := 0.0
 var _air_time := 0.0 # SOLVE: continuous both-wheels-off time (s) — flip boost gate
+var _ground_time := 0.0 # v1.6 speed/flip fix: time continuously grounded — the flight state only resets after 0.2 s on the ground, so a brief bounce on a jump ramp does not re-latch _air_on_big mid-flip and flip the truck into the levelling branch
 var _air_rot_acc := 0.0 # SOLVE: unwrapped chassis rotation (rad) in this flight — flip governor
-var _air_on_big := false # SOLVE: latched at takeoff — the boost must not cut out mid-flight when the truck flies past the big-jump window (port flights are ~2.9 s / ~2200 px, far past centre+810)
+var _air_on_big := false # v1.6 speed/flip fix: latched while airborne inside a big-jump window; the spin only runs on big jumps, so ordinary hops stay level and fast
 
 func apply_upgrades(engine_level: int, tires_level: int) -> void:
 	engine_torque = Upgrades.engine_torque_for(cfg.ENGINE_TORQUE, engine_level)
@@ -297,10 +299,10 @@ func _solve_wheel(w: RigidBody2D, dt: float) -> void:
 
 # Box2D-style motor: reach `target` angular speed using at most `max_t` torque.
 # The reaction goes into the chassis (that is what makes wheelies happen).
-func _motor(w: RigidBody2D, target: float, max_t: float, dt: float) -> void:
+func _motor(w: RigidBody2D, target: float, max_t: float, dt: float, reaction: float = 0.45) -> void:
 	var t: float = clampf(_wheel_inertia * (target - w.angular_velocity) / dt, -max_t, max_t)
 	w.apply_torque(t)
-	chassis.apply_torque(-t * 0.45)
+	chassis.apply_torque(-t * reaction)
 
 func _physics_process(dt: float) -> void:
 	if chassis.freeze:
@@ -325,6 +327,7 @@ func _physics_process(dt: float) -> void:
 	var brake_px: float = T_BRAKE_TORQUE * (cfg.BRAKE_TORQUE / REF_BRAKE_TORQUE) * px2 / td2
 	var coast_px: float = T_COAST_TORQUE * px2 / td2
 
+	var airborne: bool = _is_airborne()
 	reverse = false
 	var target := 0.0
 	var tr := 0.0 # rear motor max torque
@@ -333,7 +336,7 @@ func _physics_process(dt: float) -> void:
 		target = top_w
 		tr = torque_px
 	elif want_brake:
-		if vx_ms < T_REVERSE_BELOW_MS:
+		if not airborne and vx_ms < T_REVERSE_BELOW_MS:
 			reverse = true
 			target = -top_w * T_REVERSE_FRAC
 			tr = torque_px * 0.6
@@ -357,88 +360,52 @@ func _physics_process(dt: float) -> void:
 		_mot += clampf(target - _mot, -T_ACCEL / td2 * dt, T_ACCEL / td2 * dt)
 	else:
 		_mot = target
-	_motor(rear_wheel, _mot, tr, dt)
-	_motor(front_wheel, 0.0, tf, dt)
+	var reaction: float = 0.0 if airborne else 0.45
+	_motor(rear_wheel, _mot, tr, dt, reaction)
+	_motor(front_wheel, 0.0, tf, dt, reaction)
 
-	# SOLVE: air clock + unwrapped rotation (flip governor state).
-	# The big-jump flag latches at takeoff: the boost is for the jump
-	# the truck took off from, for the whole flight.
-	if _is_airborne():
-		if _air_time <= 0.0:
-			_air_on_big = TerrainGenerator.is_big_jump(chassis.global_position.x)
+	# Manual pitch control (v1.6): the pedals steer the truck in the air.
+	# Positive rotation is nose-down in Godot. Opposite pedals counter-steer.
+	# Speed fix (2026-12-08): the manual spin ran on EVERY hop, so with
+	# gas held the truck pitched nose-up on each small kicker, landed
+	# badly and lost speed (8 s autotest fell 210 m -> 111 m). The spin
+	# now only runs on big jumps; ordinary hops level the truck so it
+	# stays flat and fast. The big-jump flag is latched on the GROUND
+	# (where the position is meaningful) and frozen in the AIR: the
+	# truck bounces on the jump ramp, and a latch updated in the air
+	# can re-fire past the window and cut the spin mid-flip. The flight
+	# state only resets after 0.2 s on the ground, so a brief bounce
+	# does not restart the airtime clock.
+	if not airborne:
+		_air_on_big = TerrainGenerator.is_big_jump(chassis.global_position.x)
+	if airborne and chassis.get_contact_count() == 0:
+		_ground_time = 0.0
 		_air_time += dt
-		_air_rot_acc += chassis.angular_velocity * dt
-	else:
-		_air_time = 0.0
-		_air_rot_acc = 0.0
-
-	# Air control: gas = nose up, brake = nose down (HCR convention).
-	# In Godot positive torque is clockwise (nose down), so gas is -1.
-	# SOLVE (2026-12-07): gated boost + PD levelling (see constants
-	# above). Plain prototype torque alone never flips (0/18 measured).
-	if _is_airborne():
-		var dir := 0.0
-		if want_gas:
-			dir -= 1.0
-		if want_brake:
-			dir += 1.0
-		var base_px: float = T_AIR_TORQUE * (cfg.AIR_CONTROL_TORQUE / REF_AIR_TORQUE) \
-			* _mass_k * px2 / td2
-		if dir != 0.0:
-			var rot_in_dir: float = dir * _air_rot_acc
-			if _air_time > AIR_BOOST_AFTER and rot_in_dir >= FLIP_LEVEL_AT:
-				# PD levelling: settle at exactly one full flip.
-				# Open-loop boost alone was unusable in the old
-				# controller too (90x gave 180 deg, 96x gave 564 deg).
-				var err: float = TAU - rot_in_dir
-				var w_in_dir: float = dir * chassis.angular_velocity
-				var kp: float = FLIP_LEVEL_KP_PER_I * _chassis_inertia
-				var kd: float = FLIP_LEVEL_KD_PER_I * _chassis_inertia
-				var mx: float = FLIP_LEVEL_MAX_PER_I * _chassis_inertia
-				var level_torque: float = clampf(kp * err - kd * w_in_dir, -mx, mx)
-				chassis.apply_torque(dir * level_torque)
-			else:
-				var on_big: bool = _air_on_big
-				var gate: float = AIR_BOOST_AFTER_BIG if on_big else AIR_BOOST_AFTER
-				var mult := 1.0
-				if _air_time > gate:
-					if not on_big or disable_flip_boost:
-						mult = ORDINARY_BOOST_MULT
-					else:
-				# Ramp from the initial boost to AIR_BOOST_PEAK over the first 0.8 s.
-						var ramp: float = clampf((_air_time - AIR_BOOST_AFTER_BIG) \
-							/ (AIR_BOOST_RAMP_END - AIR_BOOST_AFTER_BIG), 0.0, 1.0)
-						mult = lerpf(NORMAL_BOOST_MULT, AIR_BOOST_PEAK, ramp)
-					# Ordinary kickers: stop boosting past 35 deg
-					# nose-up in this flight — street hops stay level.
-					# (Port flights are long, 1.3-3.5 s, so past the
-					# cap the torque cuts to zero, not to base: base
-					# torque alone would keep rotating the truck.)
-					if not on_big and rot_in_dir > 0.611:
-						mult = 0.0
-				chassis.apply_torque(dir * base_px * mult)
-			# Ordinary road hops are not flip opportunities: keep their
-				# rotation gentle even when the player holds the pedal. Big
-				# jumps retain a higher cap so deliberate flips remain possible.
-				var spin_limit: float = (1.1 if not _air_on_big else AIR_MAX_W) / td
-				if absf(chassis.angular_velocity) > spin_limit:
-					var spin_target: float = signf(chassis.angular_velocity) * spin_limit
-					chassis.angular_velocity = move_toward(chassis.angular_velocity, spin_target, AIR_SPIN_CAP_DECEL * dt)
+		if _air_on_big:
+			var direction: float = float(want_brake) - float(want_gas)
+			_air_input = move_toward(_air_input, direction, 12.0 * dt)
+			var agility: float = clampf(cfg.AIR_CONTROL_TORQUE / REF_AIR_TORQUE / _mass_k, 0.80, 1.20)
+			var target_spin: float = _air_input * 5.0 * agility
+			var acceleration: float = clampf((target_spin - chassis.angular_velocity) * 5.5, -12.0, 12.0)
+			# No forced flip or automatic upright snap; release gently damps spin.
+			if direction == 0.0 and absf(_air_input) < 0.01:
+				acceleration = -chassis.angular_velocity * 1.5
+			chassis.apply_torque(_chassis_inertia * acceleration)
 		else:
-				# SOLVE (2026-12-07): auto-level assist — airborne with
-				# NEITHER pedal held, the truck eases toward level (gentle
-				# PD, capped at the base air torque). The cliff lips pitch
-			# the truck nose-down ~70 deg/s at takeoff and pure mod
-			# (gas off in the air) has no correction, so the truck
-			# landed nose-first and wedged (k=19 kicker, k=23 big
-			# jump). Gas/brake override the assist, so flip control
-			# stays the player's; the assist never flips the truck
-			# (it stops at level) and never fights a held pedal.
+			# Short hop: ease back to level instead of spinning.
 			var rot_w: float = wrapf(chassis.rotation, -PI, PI)
-			var level_torque: float = clampf(
-				-2.0 * base_px * rot_w - 1.0 * base_px * chassis.angular_velocity,
-				-base_px, base_px)
-			chassis.apply_torque(level_torque)
+			var level_acc: float = clampf(-rot_w * 4.0 - chassis.angular_velocity * 2.0, -12.0, 12.0)
+			chassis.apply_torque(_chassis_inertia * level_acc)
+	else:
+		_ground_time += dt
+		if _ground_time > 0.2:
+			_air_time = 0.0
+			_air_input = 0.0
+			_air_rot_acc = 0.0
+			_air_on_big = false
+
+func is_in_air() -> bool:
+	return _air_time > 0.08
 
 func _is_airborne() -> bool:
 	return rear_wheel.get_contact_count() == 0 and front_wheel.get_contact_count() == 0
@@ -477,6 +444,8 @@ func reset_to(pos: Vector2, keep_frozen: bool = false) -> void:
 		w.reset_physics_interpolation()
 	chassis.reset_physics_interpolation()
 	_mot = 0.0
+	_air_input = 0.0
+	_air_time = 0.0
 	if not keep_frozen:
 		_unfreeze_after_physics_frame()
 

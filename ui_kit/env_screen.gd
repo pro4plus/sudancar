@@ -15,20 +15,21 @@ const LOOK := {
 var _current := Environments.KHARTOUM
 var _coins := 0
 var _best := 0.0
+var _records: Dictionary = {}
 var _row: GridContainer
 var _coins_pill: PanelContainer
 
 func _init() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	theme = MUI.make_theme()
-	add_child(MUI.gradient_bg(Color("1b3b5f"), Color("0b1623")))
+	add_child(MUI.gradient_bg(Color("55b5df"), Color("b5dba4")))
 	var root := VBoxContainer.new()
 	root.set_anchors_preset(Control.PRESET_FULL_RECT)
 	root.offset_left = 28
 	root.offset_right = -28
 	root.offset_top = 20
 	root.offset_bottom = -24
-	root.add_theme_constant_override("separation", 18)
+	root.add_theme_constant_override("separation", 8)
 	add_child(root)
 
 	var top := HBoxContainer.new()
@@ -46,15 +47,16 @@ func _init() -> void:
 	var center := CenterContainer.new()
 	center.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_row = GridContainer.new()
-	_row.columns = 2
-	_row.add_theme_constant_override("h_separation", 20)
+	_row.columns = 4
+	_row.add_theme_constant_override("h_separation", 12)
 	center.add_child(_row)
 	root.add_child(center)
 
-func refresh(current_env: String, coins: int, best_m: float) -> void:
+func refresh(current_env: String, coins: int, best_m: float, records: Dictionary = {}) -> void:
 	_current = current_env
 	_coins = coins
 	_best = best_m
+	_records = records
 	(_coins_pill.get_meta("label") as Label).text = "العملات: %d" % _coins
 	for c in _row.get_children():
 		_row.remove_child(c)
@@ -66,12 +68,12 @@ func refresh(current_env: String, coins: int, best_m: float) -> void:
 func _make_card(id: String) -> Control:
 	var look: Array = LOOK.get(id, LOOK["khartoum"])
 	var card := MUI.card(MUI.NAVY, 24)
-	card.custom_minimum_size = Vector2(300, 0)
+	card.custom_minimum_size = Vector2(280, 0)
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 10)
 	card.add_child(v)
 	var pv := Control.new()
-	pv.custom_minimum_size = Vector2(268, 82)
+	pv.custom_minimum_size = Vector2(244, 140)
 	pv.clip_contents = true
 	pv.add_child(MUI.gradient_bg(look[0], look[1]))
 	var road := ColorRect.new()
@@ -80,8 +82,11 @@ func _make_card(id: String) -> Control:
 	road.anchor_right = 1.0
 	road.anchor_bottom = 1.0
 	pv.add_child(road)
+	pv.add_child(MUI.dune(look[2].lightened(0.28), -0.15, 0.65, 0.55))
+	pv.add_child(MUI.dune(look[2], 0.45, 1.15, 0.68))
 	v.add_child(pv)
-	v.add_child(MUI.label(Environments.name_for(id), 26, MUI.WHITE, 6))
+	v.add_child(MUI.label(Environments.name_for(id), 21, MUI.WHITE, 6))
+	v.add_child(MUI.label("أفضل مسافة: %d م" % int(_records.get(id, 0.0)), 18, MUI.WHITE, 2))
 	var is_cur: bool = id == _current
 	var b := MUI.button("مختارة" if is_cur else "اختيار", "green" if not is_cur else "dark", 24, Vector2(200, 56))
 	b.disabled = is_cur
@@ -95,14 +100,14 @@ func _make_card(id: String) -> Control:
 
 func _make_locked() -> Control:
 	var card := MUI.card(Color("1d2c3d"), 24)
-	card.custom_minimum_size = Vector2(300, 0)
+	card.custom_minimum_size = Vector2(280, 0)
 	card.modulate = Color(1, 1, 1, 0.75)
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 10)
 	card.add_child(v)
 	var pv := ColorRect.new()
 	pv.color = Color("0f1b29")
-	pv.custom_minimum_size = Vector2(268, 82)
+	pv.custom_minimum_size = Vector2(244, 140)
 	var lk := MUI.label("مغلق", 40, MUI.WHITE, 4)
 	lk.set_anchors_preset(Control.PRESET_FULL_RECT)
 	pv.add_child(lk)

@@ -38,17 +38,17 @@ func _build() -> void:
 	_ui.theme = MUI.make_theme()
 	_layer.add_child(_ui)
 
-	_ui.add_child(MUI.gradient_bg(Color("5fb2e0"), Color("f6d9a0")))
-	_ui.add_child(MUI.dune(Color("d9a566"), -0.2, 0.7, 0.55))
-	_ui.add_child(MUI.dune(Color("c4894a"), 0.35, 1.25, 0.62))
+	_ui.add_child(MUI.gradient_bg(Color("48b7e9"), Color("e2f3d1")))
+	_ui.add_child(MUI.dune(Color("b9cb69"), -0.2, 0.7, 0.55))
+	_ui.add_child(MUI.dune(Color("84aa45"), 0.35, 1.25, 0.62))
 	var road := ColorRect.new()
-	road.color = Color("2a292c")
+	road.color = Color("65503b")
 	road.anchor_top = 0.70
 	road.anchor_right = 1.0
 	road.anchor_bottom = 1.0
 	_ui.add_child(road)
 	var curb := ColorRect.new()
-	curb.color = Color("e9e2cf")
+	curb.color = Color("9bc64b")
 	curb.anchor_top = 0.70
 	curb.anchor_right = 1.0
 	curb.anchor_bottom = 0.70
@@ -93,14 +93,14 @@ func _build() -> void:
 	# subtitle on top of the title's lower edge.
 	var logo_box := VBoxContainer.new()
 	logo_box.set_anchors_preset(Control.PRESET_TOP_WIDE)
-	logo_box.offset_top = 76
+	logo_box.offset_top = 72
 	logo_box.offset_bottom = 336
 	logo_box.add_theme_constant_override("separation", 2)
 	logo_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_ui.add_child(logo_box)
-	var logo := MUI.label("مشوار السودان", 88, MUI.GOLD, 14)
+	var logo := MUI.label("مشوار السودان", 66, MUI.GOLD, 10)
 	logo_box.add_child(logo)
-	var sub := MUI.label("لعبة قيادة سودانية", 32, MUI.WHITE, 6)
+	var sub := MUI.label("لعبة قيادة سودانية", 24, MUI.WHITE, 5)
 	logo_box.add_child(sub)
 
 	# v1.3 — visible build label so the installed version is identifiable
@@ -108,7 +108,7 @@ func _build() -> void:
 	# line height makes the label 50 px tall and it would run off the
 	# bottom edge; same pattern as the old menu's version label).
 	var ver := Label.new()
-	ver.text = "v1.3"
+	ver.text = "v1.6"
 	ver.add_theme_font_override("font", ThemeDB.fallback_font)
 	ver.add_theme_font_size_override("font_size", 16)
 	ver.add_theme_color_override("font_color", Color(1, 1, 1, 0.6))
@@ -126,8 +126,8 @@ func _build() -> void:
 	# clear of the buttons below.
 	_car_band = VBoxContainer.new()
 	_car_band.set_anchors_preset(Control.PRESET_TOP_WIDE)
-	_car_band.anchor_top = 0.48
-	_car_band.anchor_bottom = 0.70
+	_car_band.anchor_top = 0.40
+	_car_band.anchor_bottom = 0.69
 	_car_band.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_ui.add_child(_car_band)
 	var car_spacer := Control.new()
@@ -143,28 +143,21 @@ func _build() -> void:
 	bottom.anchor_top = 1.0
 	bottom.anchor_right = 1.0
 	bottom.anchor_bottom = 1.0
-	bottom.offset_top = -200
+	bottom.offset_top = -164
 	bottom.offset_bottom = -26
 	bottom.alignment = BoxContainer.ALIGNMENT_CENTER
 	bottom.add_theme_constant_override("separation", 46)
 	_ui.add_child(bottom)
-	_env_btn = MUI.button("", "blue", 30, Vector2(260, 140))
+	_env_btn = MUI.button("", "blue", 30, Vector2(280, 116))
 	_env_btn.pressed.connect(_open_env)
 	bottom.add_child(_env_btn)
-	var play := MUI.button("", "green", 78, Vector2(180, 180))
-	var play_icon := MShape.new("play", MUI.WHITE, 84.0)
-	play_icon.set_anchors_preset(Control.PRESET_CENTER)
-	play_icon.offset_left = -42
-	play_icon.offset_right = 42
-	play_icon.offset_top = -48
-	play_icon.offset_bottom = 36
-	play.add_child(play_icon)
-	play.add_theme_stylebox_override("normal", _round(MUI.KINDS["green"][0]))
-	play.add_theme_stylebox_override("hover", _round(MUI.KINDS["green"][1]))
-	play.add_theme_stylebox_override("pressed", _round(MUI.KINDS["green"][2]))
+	var play := MUI.button("انطلق!", "green", 42, Vector2(240, 132))
+	play.add_theme_stylebox_override("normal", MUI.box(MUI.KINDS["green"][0], 24, 4, 8))
+	play.add_theme_stylebox_override("hover", MUI.box(MUI.KINDS["green"][1], 24, 4, 8))
+	play.add_theme_stylebox_override("pressed", MUI.box(MUI.KINDS["green"][2], 24, 4, 3))
 	play.pressed.connect(_on_play)
 	bottom.add_child(play)
-	_garage_btn = MUI.button("", "orange", 30, Vector2(260, 140))
+	_garage_btn = MUI.button("", "orange", 30, Vector2(280, 116))
 	_garage_btn.pressed.connect(_on_garage)
 	bottom.add_child(_garage_btn)
 
@@ -266,10 +259,10 @@ func _refresh() -> void:
 	_garage_btn.text = "الكراج\n%s" % Vehicles.name_for(save.selected_vehicle)
 	for c in _car_center.get_children():
 		c.queue_free()
-	_car_center.add_child(MUI.vehicle_display(save.selected_vehicle, 380.0))
+	_car_center.add_child(MUI.vehicle_display(save.selected_vehicle, 330.0))
 
 func _open_env() -> void:
-	_env_screen.refresh(save.selected_environment, save.total_coins, save.best_distance_m)
+	_env_screen.refresh(save.selected_environment, save.total_coins, save.best_distance_m, save.environment_records)
 	_env_screen.visible = true
 	_bind_clicks(_env_screen)
 
@@ -279,7 +272,7 @@ func _on_env_selected(env_id: String) -> void:
 	save.selected_environment = env_id
 	save.save_to_disk()
 	TerrainGenerator.environment_id = env_id
-	_env_screen.refresh(save.selected_environment, save.total_coins, save.best_distance_m)
+	_env_screen.refresh(save.selected_environment, save.total_coins, save.best_distance_m, save.environment_records)
 	_refresh()
 
 func _on_play() -> void:
