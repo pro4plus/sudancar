@@ -47,6 +47,17 @@ static func box(color: Color, radius: int = 18, border: int = 4, depth: int = 8)
 	s.content_margin_bottom = 8 + depth
 	return s
 
+# Slimmer box for small in-row buttons (upgrade costs): the Arabic font's
+# line height already makes buttons tall, so the default 8+16 px content
+# margins push rows past the 720 px canvas. Same look, tighter padding.
+static func box_slim(color: Color, radius: int = 14) -> StyleBoxFlat:
+	var s := box(color, radius, 3, 4)
+	s.content_margin_left = 10
+	s.content_margin_right = 10
+	s.content_margin_top = 4
+	s.content_margin_bottom = 4 + 4
+	return s
+
 static func label(text: String, size: int = 22, color: Color = WHITE, outline: int = 5) -> Label:
 	var l := Label.new()
 	l.text = text

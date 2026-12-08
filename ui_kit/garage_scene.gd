@@ -34,6 +34,21 @@ func _ready() -> void:
 	_build()
 	_redraw()
 	_refresh_audio_controls()
+	# Test hook (same convention as the menu): run with
+	# `-- --screenshot-garage` to save /tmp/mishwar-garage.png and quit.
+	if "--screenshot-garage" in OS.get_cmdline_user_args() \
+		or "--screenshot-garage" in OS.get_cmdline_args():
+		get_tree().create_timer(0.8).timeout.connect(func() -> void:
+			var img := get_viewport().get_texture().get_image()
+			img.save_png("/tmp/mishwar-garage.png")
+			print("[GARAGE-RECTS] vp=%s" % str(get_viewport().get_visible_rect().size))
+			for c in _ui.get_children():
+				print("[GARAGE-RECTS] %s rect=%s" % [c.name, str(c.get_global_rect())])
+				for c2 in c.get_children():
+					print("[GARAGE-RECTS]   %s rect=%s min=%s" % [c2.name, str(c2.get_global_rect()), str(c2.get_combined_minimum_size())])
+					for c3 in c2.get_children():
+						print("[GARAGE-RECTS]     %s rect=%s min=%s" % [c3.name, str(c3.get_global_rect()), str(c3.get_combined_minimum_size())])
+			get_tree().quit())
 
 func _on_audio_settings_changed(muted_value: bool, volume_value: float) -> void:
 	save.muted = muted_value
@@ -71,8 +86,8 @@ func _build() -> void:
 	root.set_anchors_preset(Control.PRESET_FULL_RECT)
 	root.offset_left = 28
 	root.offset_right = -28
-	root.offset_top = 20
-	root.offset_bottom = -20
+	root.offset_top = 14
+	root.offset_bottom = -14
 	root.add_theme_constant_override("separation", 12)
 	_ui.add_child(root)
 
@@ -81,7 +96,7 @@ func _build() -> void:
 	var back := MUI.button("رجوع", "red", 24, Vector2(140, 56))
 	back.pressed.connect(func() -> void: get_tree().change_scene_to_file("res://scenes/menu/main_menu.tscn"))
 	top.add_child(back)
-	var title := MUI.label("الكراج", 40, MUI.GOLD, 8)
+	var title := MUI.label("الكراج", 32, MUI.GOLD, 8)
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	top.add_child(title)
 	_coins_pill = MUI.pill("")
@@ -117,7 +132,7 @@ func _build() -> void:
 	prev.pressed.connect(func() -> void: _step(1))
 	nav.add_child(prev)
 	_car_box = CenterContainer.new()
-	_car_box.custom_minimum_size = Vector2(520, 230)
+	_car_box.custom_minimum_size = Vector2(460, 210)
 	nav.add_child(_car_box)
 	var nxt := MUI.button("", "blue", 40, Vector2(64, 64))
 	nxt.add_child(_arrow("right"))
@@ -133,24 +148,24 @@ func _build() -> void:
 	var panel := MUI.card(Color("14283d"), 22)
 	panel.custom_minimum_size = Vector2(430, 0)
 	var rv := VBoxContainer.new()
-	rv.add_theme_constant_override("separation", 12)
+	rv.add_theme_constant_override("separation", 8)
 	panel.add_child(rv)
 	_stats = VBoxContainer.new()
-	_stats.add_theme_constant_override("separation", 8)
+	_stats.add_theme_constant_override("separation", 6)
 	rv.add_child(_stats)
 	var sep := HSeparator.new()
 	rv.add_child(sep)
 	_ups = VBoxContainer.new()
-	_ups.add_theme_constant_override("separation", 10)
+	_ups.add_theme_constant_override("separation", 8)
 	rv.add_child(_ups)
 	mid.add_child(panel)
 
-	_action = MUI.button("", "green", 28, Vector2(300, 68))
+	_action = MUI.button("", "green", 24, Vector2(280, 62))
 	_action.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	root.add_child(_action)
 
 	var scroll := ScrollContainer.new()
-	scroll.custom_minimum_size = Vector2(0, 92)
+	scroll.custom_minimum_size = Vector2(0, 84)
 	scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	_strip = HBoxContainer.new()
 	_strip.add_theme_constant_override("separation", 10)
@@ -180,7 +195,7 @@ func _redraw() -> void:
 	(_coins_pill.get_meta("label") as Label).text = "العملات: %d" % save.total_coins
 	for c in _car_box.get_children():
 		c.queue_free()
-	_car_box.add_child(MUI.vehicle_display(id, 480.0))
+	_car_box.add_child(MUI.vehicle_display(id, 440.0))
 	_name_lbl.text = Vehicles.name_for(id)
 	_price_lbl.text = Vehicles.desc_for(id) if owned else "السعر: %d عملة" % Vehicles.price_for(id)
 
@@ -189,7 +204,7 @@ func _redraw() -> void:
 	for row in [["السرعة", _norm(cfg.MAX_SPEED_PX, 850.0)], ["القوة", _norm(cfg.ENGINE_TORQUE, 750000.0)], ["الثبات", _norm(cfg.CHASSIS_MASS, 28.0)]]:
 		var h := HBoxContainer.new()
 		h.add_theme_constant_override("separation", 12)
-		var l := MUI.label(row[0], 22, MUI.WHITE, 4)
+		var l := MUI.label(row[0], 20, MUI.WHITE, 4)
 		l.custom_minimum_size = Vector2(90, 0)
 		h.add_child(l)
 		h.add_child(MUI.stat_bar(row[1]))
@@ -220,7 +235,7 @@ func _redraw() -> void:
 		c.queue_free()
 	for i in Vehicles.IDS.size():
 		var vid: String = Vehicles.IDS[i]
-		var b := MUI.button("", "blue" if i == _idx else "dark", 18, Vector2(120, 78))
+		var b := MUI.button("", "blue" if i == _idx else "dark", 18, Vector2(112, 72))
 		b.pressed.connect(func() -> void:
 			_idx = i
 			_redraw())
@@ -272,8 +287,11 @@ func _upgrade_row(track: String) -> Control:
 	if cost < 0:
 		h.add_child(MUI.label("أقصى", 20, MUI.GOLD, 4))
 	else:
-		var b := MUI.button("%d" % cost, "orange", 20, Vector2(110, 44))
+		var b := MUI.button("%d" % cost, "orange", 18, Vector2(96, 38))
 		b.disabled = save.total_coins < cost
+		for kind in ["normal", "hover", "pressed", "disabled"]:
+			var c: Color = MUI.KINDS["orange"][0] if kind == "normal" else MUI.KINDS["orange"][1] if kind == "hover" else MUI.KINDS["orange"][2] if kind == "pressed" else Color("6b7480")
+			b.add_theme_stylebox_override(kind, MUI.box_slim(c))
 		b.pressed.connect(func() -> void: _upgrade(track, cost))
 		h.add_child(b)
 	return h

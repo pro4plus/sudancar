@@ -80,18 +80,38 @@ func _build() -> void:
 	_volume_slider.value_changed.connect(func(value: float) -> void: audio.set_volume(value / 100.0))
 	top.add_child(_volume_slider)
 
-	# logo
+	# logo — stacked in a VBox so the title and subtitle never overlap.
+	# Measured (2026-12-08): the Arabic font's line height makes both
+	# labels taller than their offset boxes (title min 179 px at 84 pt,
+	# subtitle min 61 px at 28 pt), so the old absolute offsets put the
+	# subtitle on top of the title's lower edge.
+	var logo_box := VBoxContainer.new()
+	logo_box.set_anchors_preset(Control.PRESET_TOP_WIDE)
+	logo_box.offset_top = 64
+	logo_box.offset_bottom = 320
+	logo_box.add_theme_constant_override("separation", 2)
+	logo_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_ui.add_child(logo_box)
 	var logo := MUI.label("مشوار السودان", 84, MUI.GOLD, 14)
-	logo.anchor_right = 1.0
-	logo.anchor_top = 0.0
-	logo.offset_top = 80
-	logo.offset_bottom = 190
-	_ui.add_child(logo)
+	logo_box.add_child(logo)
 	var sub := MUI.label("لعبة قيادة سودانية", 28, MUI.WHITE, 6)
-	sub.anchor_right = 1.0
-	sub.offset_top = 180
-	sub.offset_bottom = 225
-	_ui.add_child(sub)
+	logo_box.add_child(sub)
+
+	# v1.2 — visible build label so the installed version is identifiable
+	# on the phone (Latin text, engine default font — the Arabic font's
+	# line height makes the label 50 px tall and it would run off the
+	# bottom edge; same pattern as the old menu's version label).
+	var ver := Label.new()
+	ver.text = "v1.2"
+	ver.add_theme_font_override("font", ThemeDB.fallback_font)
+	ver.add_theme_font_size_override("font_size", 16)
+	ver.add_theme_color_override("font_color", Color(1, 1, 1, 0.6))
+	ver.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+	ver.offset_left = 24
+	ver.offset_top = -40
+	ver.offset_right = 124
+	ver.offset_bottom = -18
+	_ui.add_child(ver)
 
 	# vehicle on the road
 	_car_holder = Control.new()
@@ -136,6 +156,24 @@ func _build() -> void:
 	_ui.add_child(_env_screen)
 	_refresh_audio_controls()
 	_bind_clicks(_ui)
+	# Test hooks (same convention as the old menu): run with
+	# `-- --screenshot-menu` to save /tmp/mishwar-menu2.png and quit,
+	# or `-- --screenshot-env` to open the environment picker first.
+	if "--screenshot-env" in OS.get_cmdline_user_args() \
+		or "--screenshot-env" in OS.get_cmdline_args():
+		_open_env()
+	if "--screenshot-menu" in OS.get_cmdline_user_args() \
+		or "--screenshot-menu" in OS.get_cmdline_args() \
+		or "--screenshot-env" in OS.get_cmdline_user_args() \
+		or "--screenshot-env" in OS.get_cmdline_args():
+		var shot_path := "/tmp/mishwar-env.png" if "--screenshot-env" in OS.get_cmdline_user_args() or "--screenshot-env" in OS.get_cmdline_args() else "/tmp/mishwar-menu2.png"
+		get_tree().create_timer(0.8).timeout.connect(func() -> void:
+			var img := get_viewport().get_texture().get_image()
+			img.save_png(shot_path)
+			print("[MENU-RECTS] vp=%s" % str(get_viewport().get_visible_rect().size))
+			for c in _ui.get_children():
+				print("[MENU-RECTS] %s rect=%s vis=%s min=%s off=(%s,%s,%s,%s)" % [c.name, str(c.get_global_rect()), str(c.visible), str(c.get_combined_minimum_size()), str(c.offset_left), str(c.offset_top), str(c.offset_right), str(c.offset_bottom)])
+			get_tree().quit())
 
 func _round(c: Color) -> StyleBoxFlat:
 	var s := MUI.box(c, 90, 5, 8)

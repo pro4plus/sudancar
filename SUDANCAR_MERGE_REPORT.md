@@ -155,3 +155,61 @@ Khaled's `pro4plus/sudancar` repo while keeping his arcade update.
 - Validated: headless import clean, menu screenshot (brighter green
   Play, all controls in place), 8 s autotest healthy (37.5 m / 8
   coins at t=3, fuel 92%).
+
+## UI kit v1.2 (his 3 commits, 2026-12-08) — reviewed and adjusted
+
+- His commits on sudancar main after 0170244: `2c42b2a` (run reset,
+  results, menu presentation), `4a0afaa` (speed, handling, HUD),
+  `a7b4a02` (UI kit + smooth gameplay HUD). Version bumped to **1.2
+  (code 3)**. `TEST_UNLOCK_ALL` set back to **false** (real purchases
+  in the garage). `physics_interpolation=true` added.
+- New `ui_kit/` package (written without a Godot run, per its notes):
+  `menu_scene.gd`, `garage_scene.gd`, `env_screen.gd`,
+  `result_overlay.gd`, `ui_theme.gd` (`MUI`), `shape_icon.gd`
+  (`MShape`). `main_menu.tscn` now points at `menu_scene.gd` and
+  `garage.tscn` at `garage_scene.gd`; the old `main_menu.gd` /
+  `garage.gd` stay in the tree unused. HUD now shows the result
+  overlay (stars on win, reason + flip count on loss) instead of the
+  old game-over/finish overlays; `show_game_over` IS called with
+  reason + flips from `main.gd` (the kit notes were outdated there).
+- His physics retune (port controller, NOT the update-3 physics):
+  torque 26→29, top speed 21.84→26.0 m/s, accel 70→82, angular damp
+  0.15→0.24, flip boost gentler (peak 17→16, ramp end 0.60→0.75 s,
+  spin cap 10→8 rad/s, smooth decel instead of snapping), reverse
+  `absf(vx) < 1.2`, camera follow moved to `_physics_process`,
+  `stop_for_result()` freezes the vehicle on a result, speed dial
+  and divisor 110→150. No front assist, no drive falloff, no air-PD
+  replacement — the SOLVE flip governor is kept.
+- **Found by rendering every screen in the sandbox (his «ما
+  مضبوطة»):**
+  1. Menu: title and subtitle overlapped — the Arabic font's line
+     height makes the labels taller than their offset boxes (title
+     min 179 px at 84 pt, subtitle min 61 px at 28 pt), so the
+     subtitle sat on the title's lower edge. Fixed by stacking them
+     in a VBoxContainer.
+  2. Garage: content was 737 px tall in a 680 px area, so the
+     vehicle thumbnail strip ran 37 px past the bottom edge and was
+     cut off. Fixed by slimming the upgrade cost buttons (new
+     `MUI.box_slim`), smaller stat/action fonts, tighter separations,
+     a smaller car display (480→440) and root offsets 20→14 px;
+     the garage now fits exactly (706 px bottom, 14 px margin).
+  3. The new menu had no version label (the old menu showed v1.1 /
+     v1.2). Added a small `v1.2` label bottom-left using the engine
+     default font — the Arabic font makes a 16 pt label 50 px tall
+     and it ran off the bottom edge.
+  4. Added flag-gated screenshot hooks to the new menu/garage
+     (`--screenshot-menu`, `--screenshot-env`, `--screenshot-garage`),
+     same convention as the old menu's hook, for future verification.
+- **Validation of his retune (sandbox, 2026-12-08):** headless import
+  clean, 0 script errors. 8 s autotest: **124.4 m / 20 coins / fuel
+  81%** (build-4 baseline 117.1 m / 17). Flip test Hilux 81: **PASS**
+  — full 360° (max 388°), landed on wheels, 704.2 m at 20.2 s
+  (slower to the flip than the SOLVE baseline's ~9.5 s; truck runs
+  much faster now, ~155 km/h). Modulated finish test: **PASS —
+  3000.1 m, 468 coins** (baseline 3000.0 m, 448). His retune ships:
+  faster driving, flips and finish both still work.
+- Screens eye-verified after the fixes: menu (title/subtitle
+  separated, v1.2 visible), garage (strip fully visible, 9
+  thumbnails), environment picker (Khartoum selected, Omdurman,
+  locked card), finish result card (3 stars, 3000 m, 468 coins,
+  retry/garage/menu buttons), gameplay HUD.
