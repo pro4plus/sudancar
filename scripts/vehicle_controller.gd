@@ -23,9 +23,9 @@ extends Node2D
 # ------------------------------------------------------------------
 const T_CHASSIS_KG := 3.2
 const T_WHEEL_KG := 0.67
-const T_TORQUE := 26.0          # N*m  rear motor max torque
-const T_TOP_SPEED_MS := 21.84   # m/s  (52 rad/s * 0.42 m wheel)
-const T_ACCEL := 70.0           # rad/s^2  engine spin-up rate
+const T_TORQUE := 29.0          # N*m  rear motor max torque, a modest launch/acceleration boost
+const T_TOP_SPEED_MS := 26.0    # m/s  brisker cruising speed without changing world time
+const T_ACCEL := 82.0           # rad/s^2  quicker throttle response
 const T_BRAKE_TORQUE := 40.0    # N*m  both wheels
 const T_COAST_TORQUE := 0.8     # N*m  engine drag when no pedal
 const T_AIR_TORQUE := 26.0      # N*m  chassis torque in the air
@@ -34,17 +34,17 @@ const T_AIR_TORQUE := 26.0      # N*m  chassis torque in the air
 # rescaled to the port's units. The plain prototype torque gives only
 # ~1.15 rad/s^2 on the Hilux — a 2 s flight rotates ~130 deg, never a
 # flip (measured 0/18), and the three Hiluxes that reach ~180 deg land
-# on their roofs. The boost ramps from NORMAL at the gate to PEAK at
-# 1.00 s of air; the PD settles the truck at exactly one full flip.
+# on their roofs. The boost starts after a short gate and eases toward
+# PEAK; the PD settles the truck near one full flip on a big jump.
 # PD gains are inertia-proportional (old controller: KP/I=31.5,
 # KD/I=2.0, MAX/I=59) so all nine vehicles keep their relative tuning.
 const AIR_BOOST_AFTER := 0.10    # gate on ordinary kickers (s)
-const AIR_BOOST_AFTER_BIG := 0.30 # gate on big-air jumps (s)
-const AIR_BOOST_RAMP_END := 0.60 # ramp ends: full PEAK from here (s) — SOLVE: was 1.00, then 0.70; rosa (357 deg), hilux83 k=11 (348 deg) and lorry k=11 (353 deg) all fall just short of 360 deg, so the peak must arrive a touch sooner. Re-verify the Hiluxes' overshoot after this change.
+const AIR_BOOST_AFTER_BIG := 0.35 # gate on big-air jumps (s)
+const AIR_BOOST_RAMP_END := 0.75 # ease into full flip torque rather than snapping into a fast spin
 const NORMAL_BOOST_MULT := 2.0   # boost on ordinary kickers / capped big jumps — SOLVE: the 2x on ORDINARY kickers over-rotates in the port (max_air_rot 89 deg vs 65 deg baseline — the torque cuts at 35 deg but momentum coasts the truck to near-vertical). Ordinary kickers now get base torque only (see ORDINARY_BOOST_MULT); 2x is kept as the big-jump ramp start.
 const ORDINARY_BOOST_MULT := 1.0 # boost on ordinary kickers (base torque only) — SOLVE (2026-12-07): port flights are long (1.3-3.5 s), so 2x spins the truck up to the 35 deg cap with so much momentum it coasts to ~89 deg on a street hop. Base torque keeps street hops near the baseline 65 deg; flips only happen on big jumps (ramp to PEAK).
-const AIR_BOOST_PEAK := 17.0     # peak flip-torque multiplier (tune) — SOLVE: was 16, then 18. 18 fixed rosa k=5 (359 -> 360 deg) but regressed hilux k=5 (388 -> 349 deg); 17 is the compromise — re-measure the four affected cells.
-const AIR_MAX_W := 10.0          # rad/s spin cap (prototype units; /td in-game)
+const AIR_BOOST_PEAK := 16.0     # slower, more controllable full flip on big jumps
+const AIR_MAX_W := 8.0           # rad/s spin cap (prototype units; /td in-game)
 const FLIP_LEVEL_AT := 6.196     # 355 deg — PD levelling engages past here. SOLVE (2026-12-07): was 5.934 (340 deg). The PD is a strong servo that CLAMPS the rotation at its target, so a 340 deg target meant the truck landed at 348 deg once the spin-up got fast enough to reach 340 deg early (PEAK 18 made hilux k=5 regress 388 -> 348 deg). 355 deg lets the truck's momentum carry it past 360 deg while the PD still catches it before a roof landing.
 const FLIP_LEVEL_KP_PER_I := 31.5
 const FLIP_LEVEL_KD_PER_I := 2.0
@@ -56,7 +56,7 @@ const T_SUS_ZETA := 0.55        # suspension damping ratio
 const T_SUS_EFF_KG := 2.2       # effective mass the spring is tuned for
 const T_TRAVEL_UP := 0.22       # m  compression limit
 const T_TRAVEL_DOWN := 0.30     # m  extension limit
-const T_ANG_DAMP := 0.15
+const T_ANG_DAMP := 0.24         # resist runaway pitch after landing and on street hops
 const T_WHEEL_ANG_DAMP := 0.02
 const T_REVERSE_BELOW_MS := 1.2 # brake held below this speed = reverse
 const T_REVERSE_FRAC := 0.28    # reverse top speed (fraction of forward)
@@ -404,7 +404,7 @@ func _physics_process(dt: float) -> void:
 					if not on_big or disable_flip_boost:
 						mult = ORDINARY_BOOST_MULT
 					else:
-						# Ramp 2x at the gate -> AIR_BOOST_PEAK at 1.00 s air.
+				# Ramp from the initial boost to AIR_BOOST_PEAK over the first 0.8 s.
 						var ramp: float = clampf((_air_time - AIR_BOOST_AFTER_BIG) \
 							/ (AIR_BOOST_RAMP_END - AIR_BOOST_AFTER_BIG), 0.0, 1.0)
 						mult = lerpf(NORMAL_BOOST_MULT, AIR_BOOST_PEAK, ramp)
@@ -416,11 +416,12 @@ func _physics_process(dt: float) -> void:
 					if not on_big and rot_in_dir > 0.611:
 						mult = 0.0
 				chassis.apply_torque(dir * base_px * mult)
-			# Cap the spin in the torque's direction only (never fight
-			# a rotation the player is correcting the other way).
-			if signf(chassis.angular_velocity) == dir \
-				and absf(chassis.angular_velocity) > AIR_MAX_W / td:
-				chassis.angular_velocity = dir * AIR_MAX_W / td
+			# Ordinary road hops are not flip opportunities: keep their
+			# rotation gentle even when the player holds the pedal. Big
+			# jumps retain a higher cap so deliberate flips remain possible.
+			var spin_limit: float = (1.6 if not _air_on_big else AIR_MAX_W) / td
+			if absf(chassis.angular_velocity) > spin_limit:
+				chassis.angular_velocity = signf(chassis.angular_velocity) * spin_limit
 		else:
 			# SOLVE (2026-12-07): auto-level assist — airborne with
 			# NEITHER pedal held, the truck eases toward level (gentle

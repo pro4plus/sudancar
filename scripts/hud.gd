@@ -302,7 +302,46 @@ func _make_button(text: String) -> Button:
 	b.add_theme_font_size_override("font_size", 40)
 	return b
 
+func _add_hud_panel(preset: Control.LayoutPreset, pos: Vector2, panel_size: Vector2) -> void:
+	var panel := Panel.new()
+	_lay(panel, preset, pos, panel_size)
+	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color(0.035, 0.055, 0.075, 0.76)
+	style.border_color = Color(0.82, 0.88, 0.90, 0.38)
+	style.set_border_width_all(1)
+	style.corner_radius_top_left = 16
+	style.corner_radius_top_right = 16
+	style.corner_radius_bottom_left = 16
+	style.corner_radius_bottom_right = 16
+	panel.add_theme_stylebox_override("panel", style)
+	add_child(panel)
+
+func _style_action_button(btn: Button, color: Color) -> void:
+	var normal := StyleBoxFlat.new()
+	normal.bg_color = color
+	normal.border_color = Color(1, 1, 1, 0.32)
+	normal.set_border_width_all(1)
+	normal.corner_radius_top_left = 12
+	normal.corner_radius_top_right = 12
+	normal.corner_radius_bottom_left = 12
+	normal.corner_radius_bottom_right = 12
+	var hover := normal.duplicate() as StyleBoxFlat
+	hover.bg_color = color.lightened(0.12)
+	var pressed := normal.duplicate() as StyleBoxFlat
+	pressed.bg_color = color.darkened(0.18)
+	btn.add_theme_stylebox_override("normal", normal)
+	btn.add_theme_stylebox_override("hover", hover)
+	btn.add_theme_stylebox_override("pressed", pressed)
+	btn.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+
 func _build() -> void:
+	# A compact instrument-panel treatment groups the HUD into clear zones:
+	# fuel/coins, trip progress, quick actions, and the two gauges.
+	_add_hud_panel(Control.PRESET_TOP_LEFT, Vector2(10, 7), Vector2(310, 100))
+	_add_hud_panel(Control.PRESET_CENTER_TOP, Vector2(-250, -4), Vector2(500, 120))
+	_add_hud_panel(Control.PRESET_TOP_RIGHT, Vector2(-310, 4), Vector2(300, 136))
+	_add_hud_panel(Control.PRESET_CENTER_BOTTOM, Vector2(-154, -162), Vector2(308, 150))
 	# --- Top-left: fuel bar (icon + bar + %) over the coin counter. ---
 	# Sprite2D for the icons (see the TextureRect note in the old HUD:
 	# TextureRect auto-resizes to its texture, so icons are Sprite2Ds).
@@ -366,12 +405,14 @@ func _build() -> void:
 	var pause_btn := _make_button("إيقاف")
 	_lay(pause_btn, Control.PRESET_TOP_RIGHT, Vector2(-296, 12), Vector2(134, 56))
 	pause_btn.add_theme_font_size_override("font_size", 28)
+	_style_action_button(pause_btn, Color(0.12, 0.24, 0.31))
 	pause_btn.pressed.connect(func() -> void: pause_requested.emit())
 	add_child(pause_btn)
 
 	var restart_btn := _make_button("إعادة")
 	_lay(restart_btn, Control.PRESET_TOP_RIGHT, Vector2(-150, 12), Vector2(134, 56))
 	restart_btn.add_theme_font_size_override("font_size", 28)
+	_style_action_button(restart_btn, Color(0.48, 0.24, 0.12))
 	restart_btn.pressed.connect(func() -> void: restart_requested.emit())
 	add_child(restart_btn)
 
@@ -379,11 +420,13 @@ func _build() -> void:
 	var zoom_in_btn := _make_button("+")
 	_lay(zoom_in_btn, Control.PRESET_TOP_RIGHT, Vector2(-150, 76), Vector2(134, 56))
 	zoom_in_btn.add_theme_font_size_override("font_size", 34)
+	_style_action_button(zoom_in_btn, Color(0.14, 0.28, 0.34))
 	zoom_in_btn.pressed.connect(func() -> void: zoom_requested.emit(1))
 	add_child(zoom_in_btn)
 	var zoom_out_btn := _make_button("−")
 	_lay(zoom_out_btn, Control.PRESET_TOP_RIGHT, Vector2(-296, 76), Vector2(134, 56))
 	zoom_out_btn.add_theme_font_size_override("font_size", 34)
+	_style_action_button(zoom_out_btn, Color(0.14, 0.28, 0.34))
 	zoom_out_btn.pressed.connect(func() -> void: zoom_requested.emit(-1))
 	add_child(zoom_out_btn)
 
@@ -416,7 +459,7 @@ func _build() -> void:
 
 	# --- Bottom-centre: speed + RPM dials (HCR-style, between the pedals). ---
 	_speed_dial = DialGauge.new()
-	_speed_dial.setup("السرعة", "110", Color.WHITE, _font, _font_bold)
+	_speed_dial.setup("السرعة", "150", Color.WHITE, _font, _font_bold)
 	_lay(_speed_dial, Control.PRESET_CENTER_BOTTOM, Vector2(-150, -156), Vector2(140, 140))
 	add_child(_speed_dial)
 	_rpm_dial = DialGauge.new()
@@ -593,13 +636,13 @@ func update_hud(distance_m: float, speed_kmh: float, coins: int, fuel_frac: floa
 	if new_text != _coin_label.text:
 		_coin_label.text = new_text
 		_coin_pop_timer = 0.25
-	var f: float = clampf(fuel_frac, 0.0, 1.0)
-	_fuel_fg.size.x = 250.0 * f
-	_fuel_fg.color = Color(0.90, 0.20, 0.15) if f < 0.25 else Color(0.95, 0.55, 0.10)
-	# Dials: speed 0..90 km/h, RPM 0..8 (x1000, display only).
-	_speed_dial.value = clampf(speed_kmh / 110.0, 0.0, 1.0)
-	_speed_dial.readout = "%d" % int(speed_kmh)
-	_rpm_dial.value = clampf(rpm_frac, 0.0, 1.0)
+		var f: float = clampf(fuel_frac, 0.0, 1.0)
+		_fuel_fg.size.x = 250.0 * f
+		_fuel_fg.color = Color(0.90, 0.20, 0.15) if f < 0.25 else Color(0.95, 0.55, 0.10)
+		# Dials: speed 0..150 km/h, RPM 0..8 (x1000, display only).
+		_speed_dial.value = clampf(speed_kmh / 150.0, 0.0, 1.0)
+		_speed_dial.readout = "%d" % int(speed_kmh)
+		_rpm_dial.value = clampf(rpm_frac, 0.0, 1.0)
 	_rpm_dial.readout = "%d" % int(round(clampf(rpm_frac, 0.0, 1.0) * 8.0))
 	# Progress to the finish line.
 	var frac: float = clampf(distance_m / maxf(finish_m, 1.0), 0.0, 1.0)

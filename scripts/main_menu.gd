@@ -281,11 +281,11 @@ func _build_ui() -> void:
 	credit.add_theme_color_override("font_color", Color(1, 1, 1, 0.75))
 	ui.add_child(credit)
 
-	# V1.1 — visible build label so the installed version is identifiable
-	# on the phone (Settings shows 1.1; this label shows it in-game).
+	# V1.2 — visible build label so the installed version is identifiable
+	# on the phone (Settings shows 1.2; this label shows it in-game).
 	# Latin text, so drop the Arabic-subset font override and use the
 	# engine default font (same as the credit line above).
-	var version_label := _make_label("v1.1", 16, true)
+	var version_label := _make_label("v1.2", 16, true)
 	version_label.remove_theme_font_override("font")
 	_place(version_label, Control.PRESET_BOTTOM_LEFT, Vector2(24, -56), Vector2(120, 22))
 	version_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT

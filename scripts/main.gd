@@ -515,7 +515,7 @@ func _process(delta: float) -> void:
 		collectibles.check_pickups(vehicle)
 		# FIXES4 — RPM for the HUD dial: idle ~0.22, rising with speed,
 		# a blip while the throttle (gas or reverse) is held at low speed.
-		var speed_frac: float = clampf(speed_kmh / 110.0, 0.0, 1.0) # arcade update 3: top speed is 110 (speed dial max)
+		var speed_frac: float = clampf(speed_kmh / 150.0, 0.0, 1.0) # 150 km/h matches the tuned vehicles' real speed range
 		var want_gas: bool = vehicle.gas or vehicle.auto_gas or vehicle.reverse \
 			or Input.is_key_pressed(KEY_RIGHT) or Input.is_key_pressed(KEY_UP)
 		var rpm_frac: float = clampf(0.22 + 0.78 * speed_frac \
