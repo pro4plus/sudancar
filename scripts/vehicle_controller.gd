@@ -108,9 +108,7 @@ var _mot := 0.0 # ramped engine target (rad/s, Godot sign: + = forward)
 var _pivots := {}
 var _air_input := 0.0
 var _air_time := 0.0 # SOLVE: continuous both-wheels-off time (s) — flip boost gate
-var _ground_time := 0.0 # v1.6 speed/flip fix: time continuously grounded — the flight state only resets after 0.2 s on the ground, so a brief bounce on a jump ramp does not re-latch _air_on_big mid-flip and flip the truck into the levelling branch
 var _air_rot_acc := 0.0 # SOLVE: unwrapped chassis rotation (rad) in this flight — flip governor
-var _air_on_big := false # v1.6 speed/flip fix: latched while airborne inside a big-jump window; the spin only runs on big jumps, so ordinary hops stay level and fast
 
 func apply_upgrades(engine_level: int, tires_level: int) -> void:
 	engine_torque = Upgrades.engine_torque_for(cfg.ENGINE_TORQUE, engine_level)
@@ -364,45 +362,29 @@ func _physics_process(dt: float) -> void:
 	_motor(rear_wheel, _mot, tr, dt, reaction)
 	_motor(front_wheel, 0.0, tf, dt, reaction)
 
-	# Manual pitch control (v1.6): the pedals steer the truck in the air.
-	# Positive rotation is nose-down in Godot. Opposite pedals counter-steer.
-	# Speed fix (2026-12-08): the manual spin ran on EVERY hop, so with
-	# gas held the truck pitched nose-up on each small kicker, landed
-	# badly and lost speed (8 s autotest fell 210 m -> 111 m). The spin
-	# now only runs on big jumps; ordinary hops level the truck so it
-	# stays flat and fast. The big-jump flag is latched on the GROUND
-	# (where the position is meaningful) and frozen in the AIR: the
-	# truck bounces on the jump ramp, and a latch updated in the air
-	# can re-fire past the window and cut the spin mid-flip. The flight
-	# state only resets after 0.2 s on the ground, so a brief bounce
-	# does not restart the airtime clock.
-	if not airborne:
-		_air_on_big = TerrainGenerator.is_big_jump(chassis.global_position.x)
+	# Manual pitch control — Hill Climb style (v1.6, kept exactly as
+	# خالد asked): the pedals steer the truck in the air, on ANY jump.
+	# Gas = nose-up (backflip), brake = nose-down (frontflip).
+	# Positive rotation is nose-down in Godot. No gating, no
+	# auto-levelling, no forced flip — the player controls it, like HCR.
+	# (The agent's earlier big-jump-only gating was removed on his
+	# order; it made the truck faster in a straight line but it is not
+	# how Hill Climb works.)
 	if airborne and chassis.get_contact_count() == 0:
-		_ground_time = 0.0
 		_air_time += dt
-		if _air_on_big:
-			var direction: float = float(want_brake) - float(want_gas)
-			_air_input = move_toward(_air_input, direction, 12.0 * dt)
-			var agility: float = clampf(cfg.AIR_CONTROL_TORQUE / REF_AIR_TORQUE / _mass_k, 0.80, 1.20)
-			var target_spin: float = _air_input * 5.0 * agility
-			var acceleration: float = clampf((target_spin - chassis.angular_velocity) * 5.5, -12.0, 12.0)
-			# No forced flip or automatic upright snap; release gently damps spin.
-			if direction == 0.0 and absf(_air_input) < 0.01:
-				acceleration = -chassis.angular_velocity * 1.5
-			chassis.apply_torque(_chassis_inertia * acceleration)
-		else:
-			# Short hop: ease back to level instead of spinning.
-			var rot_w: float = wrapf(chassis.rotation, -PI, PI)
-			var level_acc: float = clampf(-rot_w * 4.0 - chassis.angular_velocity * 2.0, -12.0, 12.0)
-			chassis.apply_torque(_chassis_inertia * level_acc)
+		var direction: float = float(want_brake) - float(want_gas)
+		_air_input = move_toward(_air_input, direction, 12.0 * dt)
+		var agility: float = clampf(cfg.AIR_CONTROL_TORQUE / REF_AIR_TORQUE / _mass_k, 0.80, 1.20)
+		var target_spin: float = _air_input * 5.0 * agility
+		var acceleration: float = clampf((target_spin - chassis.angular_velocity) * 5.5, -12.0, 12.0)
+		# No forced flip or automatic upright snap; release gently damps spin.
+		if direction == 0.0 and absf(_air_input) < 0.01:
+			acceleration = -chassis.angular_velocity * 1.5
+		chassis.apply_torque(_chassis_inertia * acceleration)
 	else:
-		_ground_time += dt
-		if _ground_time > 0.2:
-			_air_time = 0.0
-			_air_input = 0.0
-			_air_rot_acc = 0.0
-			_air_on_big = false
+		_air_time = 0.0
+		_air_input = 0.0
+		_air_rot_acc = 0.0
 
 func is_in_air() -> bool:
 	return _air_time > 0.08

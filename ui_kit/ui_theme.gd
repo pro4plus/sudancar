@@ -4,21 +4,21 @@
 class_name MUI
 extends RefCounted
 
-const INK := Color("293b37")
-const NAVY := Color("387c8d")
-const NAVY_L := Color("36718b")
-const GOLD := Color("ffe15b")
+const INK := Color("0a1624")
+const NAVY := Color("17304a")
+const NAVY_L := Color("2c4e73")
+const GOLD := Color("ffd23a")
 const WHITE := Color("ffffff")
 const GREEN_TXT := Color("8cff5a")
 const RED_TXT := Color("ff6a5a")
 
 # base, hover, pressed
 const KINDS := {
-	"green": [Color("55ad24"), Color("70c935"), Color("387b19")],
-	"blue": [Color("278fce"), Color("48b2eb"), Color("17659a")],
-	"orange": [Color("ef9a20"), Color("ffb23d"), Color("b86b16")],
+	"green": [Color("168a65"), Color("5fe043"), Color("2f9a1c")],
+	"blue": [Color("2566a5"), Color("52a6ff"), Color("1f68c4")],
+	"orange": [Color("f59a1e"), Color("ffb23d"), Color("c97410")],
 	"red": [Color("e8473a"), Color("ff6a5a"), Color("b3302a")],
-	"dark": [Color("36718b"), Color("3a6290"), Color("1d3a58")],
+	"dark": [Color("2c4e73"), Color("3a6290"), Color("1d3a58")],
 }
 
 static func font(bold: bool = true) -> Font:
@@ -34,17 +34,17 @@ static func make_theme() -> Theme:
 static func box(color: Color, radius: int = 18, border: int = 2, depth: int = 3) -> StyleBoxFlat:
 	var s := StyleBoxFlat.new()
 	s.bg_color = color
-	s.border_color = color.darkened(0.52)
+	s.border_color = INK
 	s.set_border_width_all(border)
-	s.border_width_bottom = border + depth + 2
+	s.border_width_bottom = border + depth
 	s.set_corner_radius_all(radius)
 	s.shadow_color = Color(0, 0, 0, 0.35)
 	s.shadow_size = 3
 	s.shadow_offset = Vector2(0, 5)
 	s.content_margin_left = 16
 	s.content_margin_right = 16
-	s.content_margin_top = 3
-	s.content_margin_bottom = 3 + depth
+	s.content_margin_top = 8
+	s.content_margin_bottom = 8 + depth
 	return s
 
 # Slimmer box for small in-row buttons (upgrade costs): the Arabic font's
@@ -83,7 +83,7 @@ static func button(text: String, kind: String = "green", size: int = 26,
 		b.add_theme_color_override(col, WHITE)
 	b.add_theme_color_override("font_disabled_color", Color(1, 1, 1, 0.55))
 	b.add_theme_color_override("font_outline_color", INK)
-	b.add_theme_constant_override("outline_size", 4)
+	b.add_theme_constant_override("outline_size", 2)
 	b.add_theme_stylebox_override("normal", box(c[0]))
 	b.add_theme_stylebox_override("hover", box(c[1]))
 	b.add_theme_stylebox_override("pressed", box(c[2], 18, 4, 2))
@@ -174,7 +174,6 @@ static func vehicle_display(vehicle_id: String, width: float) -> Control:
 		root.add_child(w)
 		bottom = maxf(bottom, w.position.y + sz.y)
 	root.custom_minimum_size = Vector2(width, bottom)
-	root.size = root.custom_minimum_size
 	return root
 
 static func stars(count: int, total: int = 3, size: int = 54) -> HBoxContainer:

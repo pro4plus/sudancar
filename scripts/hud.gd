@@ -57,7 +57,7 @@ class MetalPedal:
 		accent = p_accent
 		font = p_font
 		_plate = StyleBoxFlat.new()
-		_plate.bg_color = Color(0.39, 0.45, 0.48)
+		_plate.bg_color = Color(0.22, 0.27, 0.31)
 		_plate.corner_radius_top_left = 14
 		_plate.corner_radius_top_right = 14
 		_plate.corner_radius_bottom_left = 14
@@ -91,7 +91,7 @@ class MetalPedal:
 		draw_style_box(_plate_pressed if _held else _plate,
 			Rect2(Vector2(0, oy), Vector2(w, h)))
 		# Steel sheen: lighter band near the top, darker near the bottom.
-		draw_rect(Rect2(10, 8 + oy, w - 20, 18), Color(0.72, 0.77, 0.79))
+		draw_rect(Rect2(10, 8 + oy, w - 20, 18), Color(0.45, 0.50, 0.54))
 		draw_rect(Rect2(10, h - 26 + oy, w - 20, 16), Color(0.15, 0.19, 0.22))
 		# Accent strip (brake red / gas green / reverse amber) under the
 		# top sheen — the quick way to tell the pedals apart at a glance.
@@ -121,7 +121,7 @@ class MetalPedal:
 				Color(0.85, 0.87, 0.89))
 			draw_string(font, Vector2(0, baseline), label_text,
 				HORIZONTAL_ALIGNMENT_CENTER, w, label_size,
-				Color(0.96, 0.98, 1.0))
+				Color(0.10, 0.11, 0.12))
 
 # FIXES4 — a round gauge dial, drawn in code: dark face, tick ring,
 # red zone, needle, hub, numeric readout + Arabic caption.
@@ -272,7 +272,6 @@ var _speed_target := 0.0
 var _speed_shown := 0.0
 var _rpm_target := 0.22
 var _rpm_shown := 0.22
-var _air_hint: Label
 var _font: Font
 var _font_bold: Font
 
@@ -315,7 +314,7 @@ func _add_hud_panel(preset: Control.LayoutPreset, pos: Vector2, panel_size: Vect
 	_lay(panel, preset, pos, panel_size)
 	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var style := StyleBoxFlat.new()
-	style.bg_color = Color(0.08, 0.16, 0.18, 0.57)
+	style.bg_color = Color(0.035, 0.055, 0.075, 0.76)
 	style.border_color = Color(0.82, 0.88, 0.90, 0.38)
 	style.set_border_width_all(1)
 	style.corner_radius_top_left = 16
@@ -329,8 +328,7 @@ func _style_action_button(btn: Button, color: Color) -> void:
 	var normal := StyleBoxFlat.new()
 	normal.bg_color = color
 	normal.border_color = Color(1, 1, 1, 0.32)
-	normal.set_border_width_all(3)
-	normal.border_width_bottom = 6
+	normal.set_border_width_all(1)
 	normal.corner_radius_top_left = 12
 	normal.corner_radius_top_right = 12
 	normal.corner_radius_bottom_left = 12
@@ -414,14 +412,14 @@ func _build() -> void:
 	var pause_btn := _make_button("إيقاف")
 	_lay(pause_btn, Control.PRESET_TOP_RIGHT, Vector2(-296, 12), Vector2(134, 56))
 	pause_btn.add_theme_font_size_override("font_size", 28)
-	_style_action_button(pause_btn, Color("278fce"))
+	_style_action_button(pause_btn, Color(0.12, 0.24, 0.31))
 	pause_btn.pressed.connect(func() -> void: pause_requested.emit())
 	add_child(pause_btn)
 
 	var restart_btn := _make_button("إعادة")
 	_lay(restart_btn, Control.PRESET_TOP_RIGHT, Vector2(-150, 12), Vector2(134, 56))
 	restart_btn.add_theme_font_size_override("font_size", 28)
-	_style_action_button(restart_btn, Color("ef9a20"))
+	_style_action_button(restart_btn, Color(0.48, 0.24, 0.12))
 	restart_btn.pressed.connect(func() -> void: restart_requested.emit())
 	add_child(restart_btn)
 
@@ -429,13 +427,13 @@ func _build() -> void:
 	var zoom_in_btn := _make_button("+")
 	_lay(zoom_in_btn, Control.PRESET_TOP_RIGHT, Vector2(-150, 76), Vector2(134, 56))
 	zoom_in_btn.add_theme_font_size_override("font_size", 34)
-	_style_action_button(zoom_in_btn, Color("36718b"))
+	_style_action_button(zoom_in_btn, Color(0.14, 0.28, 0.34))
 	zoom_in_btn.pressed.connect(func() -> void: zoom_requested.emit(1))
 	add_child(zoom_in_btn)
 	var zoom_out_btn := _make_button("−")
 	_lay(zoom_out_btn, Control.PRESET_TOP_RIGHT, Vector2(-296, 76), Vector2(134, 56))
 	zoom_out_btn.add_theme_font_size_override("font_size", 34)
-	_style_action_button(zoom_out_btn, Color("36718b"))
+	_style_action_button(zoom_out_btn, Color(0.14, 0.28, 0.34))
 	zoom_out_btn.pressed.connect(func() -> void: zoom_requested.emit(-1))
 	add_child(zoom_out_btn)
 
@@ -484,13 +482,6 @@ func _build() -> void:
 	_distance_milestone_label.visible = false
 	add_child(_distance_milestone_label)
 
-	_air_hint = _make_label("تحكم بالميل: فرامل للأسفل وبنزين للأعلى", 22, _font_bold)
-	_lay(_air_hint, Control.PRESET_CENTER_BOTTOM, Vector2(-260, -202), Vector2(520, 42))
-	_air_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_air_hint.add_theme_color_override("font_color", Color("ffd23a"))
-	_air_hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_air_hint.visible = false
-	add_child(_air_hint)
 	_build_pause_overlay()
 	_result_overlay = MResultOverlay.new()
 	_result_overlay.retry.connect(func() -> void: retry_requested.emit())
@@ -507,15 +498,15 @@ func _overlay_dim() -> ColorRect:
 func _overlay_panel(parent: Control, size: Vector2) -> VBoxContainer:
 	var panel := PanelContainer.new()
 	_lay(panel, Control.PRESET_CENTER, Vector2(-size.x * 0.5, -size.y * 0.5), size)
-	panel.add_theme_stylebox_override("panel", MUI.box(Color("387c8d"), 20, 2, 2))
+	panel.add_theme_stylebox_override("panel", MUI.box(Color("14283d"), 20, 2, 2))
 	parent.add_child(panel)
 	var box := VBoxContainer.new()
-	box.add_theme_constant_override("separation", 4)
+	box.add_theme_constant_override("separation", 10)
 	panel.add_child(box)
 	return box
 
 func _overlay_button(box: VBoxContainer, text: String) -> Button:
-	var b := MUI.button(text, "green" if text == "استئناف" else "orange" if text == "إعادة" else "blue", 24, Vector2(320, 48))
+	var b := MUI.button(text, "blue", 24, Vector2(320, 48))
 	b.add_theme_font_size_override("font_size", 24)
 	b.custom_minimum_size = Vector2(320, 52)
 	box.add_child(b)
@@ -527,8 +518,8 @@ func _build_pause_overlay() -> void:
 	_pause_overlay.visible = false
 	add_child(_pause_overlay)
 	_pause_overlay.add_child(_overlay_dim())
-	var box := _overlay_panel(_pause_overlay, Vector2(480, 600))
-	var title := _make_label("إيقاف مؤقت", 32, _font_bold)
+	var box := _overlay_panel(_pause_overlay, Vector2(480, 520))
+	var title := _make_label("إيقاف مؤقت", 40, _font_bold)
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	box.add_child(title)
 	var resume_btn := _overlay_button(box, "استئناف")
@@ -637,7 +628,6 @@ func _build_finish_overlay() -> void:
 	menu_btn.pressed.connect(func() -> void: menu_requested.emit())
 
 func _process(delta: float) -> void:
-	_air_hint.visible = is_instance_valid(vehicle) and vehicle.is_in_air() and not get_tree().paused and not vehicle.chassis.freeze
 	_hud_draw_elapsed += delta
 	# Ease the needles toward the latest physics values instead of snapping
 	# on each physics tick; redraw at 60 Hz even on 120 Hz physics.
@@ -713,9 +703,6 @@ func set_flip_visible(value: bool) -> void:
 func show_pause(value: bool) -> void:
 	_pause_overlay.visible = value
 	if value:
-		if is_instance_valid(vehicle):
-			vehicle.set_gas(false)
-			vehicle.set_brake(false)
 		_refresh_audio_controls()
 
 func show_game_over(distance_m: float, coins: int, best_m: float, total_coins: int, is_new_best: bool, reason: String, flips: int = 0) -> void:
@@ -741,10 +728,6 @@ func show_finish(distance_m: float, coins: int, best_m: float, total_coins: int,
 	})
 
 func hide_overlays() -> void:
-	if _milestone_tween != null and _milestone_tween.is_running():
-		_milestone_tween.kill()
-	if _distance_milestone_label != null:
-		_distance_milestone_label.visible = false
 	_pause_overlay.visible = false
 	if _gameover_overlay != null:
 		_gameover_overlay.visible = false

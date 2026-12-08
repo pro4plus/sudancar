@@ -335,3 +335,36 @@ Khaled's `pro4plus/sudancar` repo while keeping his arcade update.
   flip test **PASS — 399°, landed on wheels, 398.4 m / 9.2 s**
   (v1.3+fix: 382°); modulated finish test running at push time
   (v1.6 before the fix: PASS 3000.3 m / 872 coins).
+
+## v1.3 UI restored + garage fix + Hill Climb air control (2026-12-08)
+
+- خالد: «رجع الواجهة نفس 1.3» + «خلي التحكم في الهواء نفس
+  طريقة hill climb بالضبط». So the v1.6 UI changes are reverted
+  to the v1.3 look (menu title 88/subtitle 32, Play triangle,
+  v1.3 colours, env 2x2 grid, dark garage, result "فزت/خسرت",
+  "القلبات"), while the v1.6 GAMEPLAY stays (rewards, env
+  records in the save, manual pitch control). The HUD keeps the
+  reward banner (show_reward) because main.gd's new rewards need
+  it; the v1.6 air-hint label is gone (v1.3 HUD). Version stays
+  1.6 (code 6); menu label updated v1.3 -> v1.6.
+- **Garage selection bug (his report): «بختار شي يطلع شي ثاني».**
+  Cause: the nav arrows were wired backwards — left arrow did
+  _step(+1) (next) and right arrow did _step(-1) (previous), so
+  tapping right showed the previous vehicle and vice versa.
+  Fix: left arrow -> _step(-1), right arrow -> _step(+1).
+  Thumbnails were verified correct (GDScript loop lambdas capture
+  by value; a sandbox test confirmed each thumbnail returns its
+  own index).
+- **Air control — pure Hill Climb (his order):** the agent's
+  big-jump-only gating + auto-levelling was REMOVED. The manual
+  pitch control now runs on ANY jump, exactly like HCR: gas =
+  nose-up (backflip), brake = nose-down (frontflip), release =
+  gentle spin damping. No gating, no levelling, no forced flip.
+  Target spin kept at 5.0 rad/s so flips complete.
+- **Validation:** autotest **137.6 m / 29 coins** (pure HCR
+  control pitches on every hop, so a gas-held straight run is
+  slower than the gated 195 m — that is the HCR trade-off he
+  chose; a real player modulates the pedals); flip test **PASS
+  — 391°, landed on wheels, 383.1 m / 8.1 s**; modulated finish
+  test running at push time (v1.6 before the revert: PASS
+  3000.4 m / 890 coins).

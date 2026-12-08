@@ -85,7 +85,7 @@ func _build() -> void:
 	_ui.layout_direction = Control.LAYOUT_DIRECTION_LTR
 	_ui.theme = MUI.make_theme()
 	_layer.add_child(_ui)
-	_ui.add_child(MUI.gradient_bg(Color("55b5df"), Color("b5dba4")))
+	_ui.add_child(MUI.gradient_bg(Color("1b3b5f"), Color("0b1623")))
 	var root := VBoxContainer.new()
 	root.set_anchors_preset(Control.PRESET_FULL_RECT)
 	root.offset_left = 28
@@ -134,24 +134,24 @@ func _build() -> void:
 	var prev := MUI.button("", "blue", 40, Vector2(64, 64))
 	prev.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	prev.add_child(_arrow("left"))
-	prev.pressed.connect(func() -> void: _step(1))
+	prev.pressed.connect(func() -> void: _step(-1))
 	nav.add_child(prev)
 	_car_box = CenterContainer.new()
-	_car_box.custom_minimum_size = Vector2(360, 200)
+	_car_box.custom_minimum_size = Vector2(380, 240)
 	nav.add_child(_car_box)
 	var nxt := MUI.button("", "blue", 40, Vector2(64, 64))
 	nxt.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	nxt.add_child(_arrow("right"))
-	nxt.pressed.connect(func() -> void: _step(-1))
+	nxt.pressed.connect(func() -> void: _step(1))
 	nav.add_child(nxt)
 	left.add_child(nav)
-	_name_lbl = MUI.label("", 30, MUI.GOLD, 8)
+	_name_lbl = MUI.label("", 36, MUI.GOLD, 8)
 	left.add_child(_name_lbl)
-	_price_lbl = MUI.label("", 18, MUI.WHITE, 5)
+	_price_lbl = MUI.label("", 22, MUI.WHITE, 5)
 	left.add_child(_price_lbl)
 
 	# right: stats + upgrades
-	var panel := MUI.card(Color("387c8d"), 22)
+	var panel := MUI.card(Color("14283d"), 22)
 	panel.custom_minimum_size = Vector2(430, 0)
 	var rv := VBoxContainer.new()
 	rv.add_theme_constant_override("separation", 8)
@@ -202,7 +202,7 @@ func _redraw() -> void:
 	for c in _car_box.get_children():
 		c.get_parent().remove_child(c)
 		c.queue_free()
-	_car_box.add_child(MUI.vehicle_display(id, 320.0))
+	_car_box.add_child(MUI.vehicle_display(id, 350.0))
 	_name_lbl.text = Vehicles.name_for(id)
 	_price_lbl.text = Vehicles.desc_for(id) if owned else "السعر: %d عملة" % Vehicles.price_for(id)
 
@@ -245,17 +245,17 @@ func _redraw() -> void:
 		c.queue_free()
 	for i in Vehicles.IDS.size():
 		var vid: String = Vehicles.IDS[i]
-		var b := MUI.button("", "green" if i == _idx else "dark", 18, Vector2(112, 72))
+		var b := MUI.button("", "blue" if i == _idx else "dark", 18, Vector2(112, 72))
 		b.pressed.connect(func() -> void:
 			_idx = i
 			_redraw())
 		var thumb := MUI.vehicle_display(vid, 96.0)
-		thumb.position = Vector2(8, 12)
+		thumb.position = Vector2(12, 18)
 		thumb.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		b.add_child(thumb)
 		if not _owned(vid):
 			var lk := MUI.label("مغلق", 14, MUI.WHITE, 3)
-			lk.position = Vector2(30, -8)
+			lk.position = Vector2(60, 2)
 			b.add_child(lk)
 		_strip.add_child(b)
 	_bind_clicks(_ui)
