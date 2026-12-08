@@ -103,12 +103,12 @@ func _build() -> void:
 	var sub := MUI.label("لعبة قيادة سودانية", 32, MUI.WHITE, 6)
 	logo_box.add_child(sub)
 
-	# v1.2 — visible build label so the installed version is identifiable
+	# v1.3 — visible build label so the installed version is identifiable
 	# on the phone (Latin text, engine default font — the Arabic font's
 	# line height makes the label 50 px tall and it would run off the
 	# bottom edge; same pattern as the old menu's version label).
 	var ver := Label.new()
-	ver.text = "v1.2"
+	ver.text = "v1.3"
 	ver.add_theme_font_override("font", ThemeDB.fallback_font)
 	ver.add_theme_font_size_override("font_size", 16)
 	ver.add_theme_color_override("font_color", Color(1, 1, 1, 0.6))

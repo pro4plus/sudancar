@@ -11,10 +11,10 @@ extends Node2D
 
 const STEP := 40.0
 const POINTS_PER_CHUNK := 120
-const X_START := -600.0
-const X_END := 90600.0 # ~3040 m of road at 30 px = 1 m
+const X_START := -3000.0
+const X_END := 93000.0 # ~3040 m of road at 30 px = 1 m
 const METERS_PER_PX := 1.0 / 30.0
-const DIRT_DEPTH := 1500.0
+const DIRT_DEPTH := 4000.0
 # FIXES2 — finish line: the road ends at X_END = 90600 px (~3020 m);
 # the finish line sits at 90000 px = 3000 m (must match
 # Main.FINISH_DISTANCE_M). The last fuel can is at 2550 m and a full
@@ -31,7 +31,7 @@ const GROUND_FRICTION := 1.0
 static var environment_id := Environments.KHARTOUM
 
 static func _is_dirt_road() -> bool:
-	return environment_id == Environments.OMDURMAN
+	return environment_id != Environments.KHARTOUM and environment_id != "nile"
 
 const DIRT_COLOR := Color(0.42, 0.32, 0.22)
 const ASPHALT_COLOR := Color(0.23, 0.23, 0.25) # worn grey asphalt (was near-black)
@@ -65,7 +65,12 @@ static func ground_y(x: float) -> float:
 	var blend: float = clampf((x - 600.0) / 1500.0, 0.0, 1.0)
 	# FIXES2: potholes + kicker crests are added AFTER the blend (they
 	# start at y=0 at their window edges, so they stay continuous).
-	return y * blend + _feature_at(x)
+	var factor := 0.85
+	if environment_id == "nile":
+		factor = 0.65
+	elif environment_id == "desert":
+		factor = 1.05
+	return (y * blend + _feature_at(x) * 0.75) * factor
 
 # FIXES2 — discrete road features (HCR jumps + potholes).
 # Before this fix the street's crests needed only 17-143 px/s^2 of
@@ -401,7 +406,7 @@ func _build_chunk(top: PackedVector2Array) -> void:
 	dirt_pts.append(Vector2(top[0].x, DIRT_DEPTH))
 	var dirt := Polygon2D.new()
 	dirt.polygon = dirt_pts
-	dirt.color = DIRT_COLOR
+	dirt.color = Color("b88b50") if environment_id == "desert" else DIRT_COLOR
 	add_child(dirt)
 
 	# Surface normals (pointing up) — reused by the asphalt band and all
@@ -450,9 +455,9 @@ func _build_chunk(top: PackedVector2Array) -> void:
 	var col := CollisionShape2D.new()
 	var shape := ConcavePolygonShape2D.new()
 	var segments := PackedVector2Array()
-	for i in range(dirt_pts.size()):
-		segments.append(dirt_pts[i])
-		segments.append(dirt_pts[(i + 1) % dirt_pts.size()])
+	for i in range(top.size() - 1):
+		segments.append(top[i])
+		segments.append(top[i + 1])
 	shape.segments = segments
 	col.shape = shape
 	body.add_child(col)
@@ -584,7 +589,11 @@ func _dress_road(top: PackedVector2Array, up_pts: PackedVector2Array, normals: A
 # for سوق أم درمان. See environments/khartoum/khartoum_env.gd and
 # environments/omdurman/omdurman_env.gd.
 func _build_background() -> void:
-	if environment_id == Environments.OMDURMAN:
+	if environment_id in ["nile", "desert"]:
+		var landscape = preload("res://environments/landscape.gd").new()
+		landscape.env_id = environment_id
+		add_child(landscape)
+	elif environment_id == Environments.OMDURMAN:
 		add_child(OmdurmanEnv.new())
 	else:
 		add_child(KhartoumEnv.new())

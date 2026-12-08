@@ -29,7 +29,7 @@ class_name KhartoumEnv
 extends Node2D
 
 const BASELINE := 480.0 # fixed screen height of the street frontage
-const TILE := 4800.0 # midground mirror width (px) — Stage 3: two 2400 halves (A/B variants), so the same shop never recurs within ~160 m of driving
+const TILE := 14400.0 # midground mirror width (px) — Stage 3: two 2400 halves (A/B variants), so the same shop never recurs within ~160 m of driving
 const FONT_BOLD_PATH := "res://assets/fonts/NotoSansArabic-Bold.ttf"
 
 # Palette from REFERENCES.md street_1 (real Khartoum photos).
@@ -166,9 +166,9 @@ func _build_sky(bg: ParallaxBackground) -> void:
 	var sky := ParallaxLayer.new()
 	sky.motion_scale = Vector2.ZERO
 	bg.add_child(sky)
-	_rect(sky, Vector2(0, -100), Vector2(2600, 320), SKY_TOP)
-	_rect(sky, Vector2(0, 220), Vector2(2600, 150), SKY_MID)
-	_rect(sky, Vector2(0, 370), Vector2(2600, 110), SKY_HORIZON)
+	_rect(sky, Vector2(-4000, -4000), Vector2(12000, 4220), SKY_TOP)
+	_rect(sky, Vector2(-4000, 220), Vector2(12000, 150), SKY_MID)
+	_rect(sky, Vector2(-4000, 370), Vector2(12000, 4000), SKY_HORIZON)
 	_disc(sky, Vector2(1050, 110), 62, SUN_GLOW)
 	_disc(sky, Vector2(1050, 110), 42, SUN_CORE)
 
@@ -270,13 +270,13 @@ func _build_mid(bg: ParallaxBackground) -> void:
 	# background (layer -100, BEHIND the terrain), so the terrain dirt
 	# still covers it wherever the road is higher — the two meet at the
 	# road line in the same colour and the seam is invisible.
-	_rect(content, Vector2(0, 0), Vector2(TILE, 280), FAR_GROUND)
+	_rect(content, Vector2(0, 0), Vector2(TILE, 4000), FAR_GROUND)
 
 	# Buildings: one per 200 px slot, type by hash. Shops are the ground
 	# floor of a 2-storey building, as on real St 15.
 	# Stage 3: 24 slots over the 4800 px tile (two 2400 halves with
 	# different hashes, so the pattern only repeats every ~320 m).
-	for i in range(24):
+	for i in range(72):
 		var h: float = _hash(i + 11)
 		var x: float = float(i) * 200.0 + _hash(i + 101) * 30.0
 		if h < 0.16:

@@ -14,8 +14,8 @@ const RED_TXT := Color("ff6a5a")
 
 # base, hover, pressed
 const KINDS := {
-	"green": [Color("43c32b"), Color("5fe043"), Color("2f9a1c")],
-	"blue": [Color("2f8cf0"), Color("52a6ff"), Color("1f68c4")],
+	"green": [Color("168a65"), Color("5fe043"), Color("2f9a1c")],
+	"blue": [Color("2566a5"), Color("52a6ff"), Color("1f68c4")],
 	"orange": [Color("f59a1e"), Color("ffb23d"), Color("c97410")],
 	"red": [Color("e8473a"), Color("ff6a5a"), Color("b3302a")],
 	"dark": [Color("2c4e73"), Color("3a6290"), Color("1d3a58")],
@@ -31,7 +31,7 @@ static func make_theme() -> Theme:
 	t.default_font_size = 22
 	return t
 
-static func box(color: Color, radius: int = 18, border: int = 4, depth: int = 8) -> StyleBoxFlat:
+static func box(color: Color, radius: int = 18, border: int = 2, depth: int = 3) -> StyleBoxFlat:
 	var s := StyleBoxFlat.new()
 	s.bg_color = color
 	s.border_color = INK
@@ -39,7 +39,7 @@ static func box(color: Color, radius: int = 18, border: int = 4, depth: int = 8)
 	s.border_width_bottom = border + depth
 	s.set_corner_radius_all(radius)
 	s.shadow_color = Color(0, 0, 0, 0.35)
-	s.shadow_size = 6
+	s.shadow_size = 3
 	s.shadow_offset = Vector2(0, 5)
 	s.content_margin_left = 16
 	s.content_margin_right = 16
@@ -83,7 +83,7 @@ static func button(text: String, kind: String = "green", size: int = 26,
 		b.add_theme_color_override(col, WHITE)
 	b.add_theme_color_override("font_disabled_color", Color(1, 1, 1, 0.55))
 	b.add_theme_color_override("font_outline_color", INK)
-	b.add_theme_constant_override("outline_size", 6)
+	b.add_theme_constant_override("outline_size", 2)
 	b.add_theme_stylebox_override("normal", box(c[0]))
 	b.add_theme_stylebox_override("hover", box(c[1]))
 	b.add_theme_stylebox_override("pressed", box(c[2], 18, 4, 2))
@@ -145,11 +145,14 @@ static func vehicle_display(vehicle_id: String, width: float) -> Control:
 	var s: float = width / (cfg.BODY_SIZE.x * cfg.BODY_SCALE)
 	var body_h: float = cfg.BODY_SIZE.y * cfg.BODY_SCALE * s
 	var root := Control.new()
+	root.layout_direction = Control.LAYOUT_DIRECTION_LTR
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var body := TextureRect.new()
 	body.texture = load(cfg.BODY_TEXTURE)
 	body.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	body.stretch_mode = TextureRect.STRETCH_SCALE
+	body.layout_direction = Control.LAYOUT_DIRECTION_LTR
+	body.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	body.size = Vector2(width, body_h)
 	root.add_child(body)
 	# The wheels hang below the body (Hilux ~33 px, lorry ~44 px at full
@@ -164,6 +167,8 @@ static func vehicle_display(vehicle_id: String, width: float) -> Control:
 		w.texture = tex
 		w.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		w.stretch_mode = TextureRect.STRETCH_SCALE
+		w.layout_direction = Control.LAYOUT_DIRECTION_LTR
+		w.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		w.size = sz
 		w.position = pair[1] * cfg.BODY_SCALE * s - sz / 2.0
 		root.add_child(w)

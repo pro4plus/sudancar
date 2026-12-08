@@ -137,7 +137,7 @@ func _build() -> void:
 	prev.pressed.connect(func() -> void: _step(1))
 	nav.add_child(prev)
 	_car_box = CenterContainer.new()
-	_car_box.custom_minimum_size = Vector2(440, 200)
+	_car_box.custom_minimum_size = Vector2(380, 240)
 	nav.add_child(_car_box)
 	var nxt := MUI.button("", "blue", 40, Vector2(64, 64))
 	nxt.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -200,12 +200,14 @@ func _redraw() -> void:
 	var owned := _owned(id)
 	(_coins_pill.get_meta("label") as Label).text = "العملات: %d" % save.total_coins
 	for c in _car_box.get_children():
+		c.get_parent().remove_child(c)
 		c.queue_free()
-	_car_box.add_child(MUI.vehicle_display(id, 420.0))
+	_car_box.add_child(MUI.vehicle_display(id, 350.0))
 	_name_lbl.text = Vehicles.name_for(id)
 	_price_lbl.text = Vehicles.desc_for(id) if owned else "السعر: %d عملة" % Vehicles.price_for(id)
 
 	for c in _stats.get_children():
+		c.get_parent().remove_child(c)
 		c.queue_free()
 	for row in [["السرعة", _norm(cfg.MAX_SPEED_PX, 850.0)], ["القوة", _norm(cfg.ENGINE_TORQUE, 750000.0)], ["الثبات", _norm(cfg.CHASSIS_MASS, 28.0)]]:
 		var h := HBoxContainer.new()
@@ -217,6 +219,7 @@ func _redraw() -> void:
 		_stats.add_child(h)
 
 	for c in _ups.get_children():
+		c.get_parent().remove_child(c)
 		c.queue_free()
 	for track in Upgrades.TRACKS:
 		_ups.add_child(_upgrade_row(track))
@@ -238,6 +241,7 @@ func _redraw() -> void:
 		_action.pressed.connect(func() -> void: _buy(id, price))
 
 	for c in _strip.get_children():
+		c.get_parent().remove_child(c)
 		c.queue_free()
 	for i in Vehicles.IDS.size():
 		var vid: String = Vehicles.IDS[i]

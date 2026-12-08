@@ -11,7 +11,7 @@ config_version=5
 [application]
 
 config/name="مشوار السودان"
-config/version="1.2"
+config/version="1.3"
 run/main_scene="res://scenes/menu/main_menu.tscn"
 config/features=PackedStringArray("4.3", "GL Compatibility")
 ; REDESIGN: new logo (white Hilux on blue, from _ref/app-icon.jpg) — was the default icon.svg

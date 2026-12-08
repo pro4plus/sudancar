@@ -498,6 +498,7 @@ func _overlay_dim() -> ColorRect:
 func _overlay_panel(parent: Control, size: Vector2) -> VBoxContainer:
 	var panel := PanelContainer.new()
 	_lay(panel, Control.PRESET_CENTER, Vector2(-size.x * 0.5, -size.y * 0.5), size)
+	panel.add_theme_stylebox_override("panel", MUI.box(Color("14283d"), 20, 2, 2))
 	parent.add_child(panel)
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 10)
@@ -505,8 +506,8 @@ func _overlay_panel(parent: Control, size: Vector2) -> VBoxContainer:
 	return box
 
 func _overlay_button(box: VBoxContainer, text: String) -> Button:
-	var b := _make_button(text)
-	b.add_theme_font_size_override("font_size", 30)
+	var b := MUI.button(text, "blue", 24, Vector2(320, 48))
+	b.add_theme_font_size_override("font_size", 24)
 	b.custom_minimum_size = Vector2(320, 52)
 	box.add_child(b)
 	return b
@@ -517,7 +518,7 @@ func _build_pause_overlay() -> void:
 	_pause_overlay.visible = false
 	add_child(_pause_overlay)
 	_pause_overlay.add_child(_overlay_dim())
-	var box := _overlay_panel(_pause_overlay, Vector2(480, 440))
+	var box := _overlay_panel(_pause_overlay, Vector2(480, 520))
 	var title := _make_label("إيقاف مؤقت", 40, _font_bold)
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	box.add_child(title)

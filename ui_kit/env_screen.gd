@@ -8,12 +8,14 @@ signal closed
 const LOOK := {
 	"khartoum": [Color("74b9d6"), Color("f3d9a6"), Color("2a292c")],
 	"omdurman": [Color("d9663f"), Color("f5b86a"), Color("8a5a30")],
+	"nile": [Color("68b9dc"), Color("4c9e91"), Color("347c9b")],
+	"desert": [Color("f4b66d"), Color("f6d79a"), Color("bd884c")],
 }
 
 var _current := Environments.KHARTOUM
 var _coins := 0
 var _best := 0.0
-var _row: HBoxContainer
+var _row: GridContainer
 var _coins_pill: PanelContainer
 
 func _init() -> void:
@@ -43,8 +45,9 @@ func _init() -> void:
 
 	var center := CenterContainer.new()
 	center.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	_row = HBoxContainer.new()
-	_row.add_theme_constant_override("separation", 26)
+	_row = GridContainer.new()
+	_row.columns = 2
+	_row.add_theme_constant_override("h_separation", 20)
 	center.add_child(_row)
 	root.add_child(center)
 
@@ -54,10 +57,11 @@ func refresh(current_env: String, coins: int, best_m: float) -> void:
 	_best = best_m
 	(_coins_pill.get_meta("label") as Label).text = "العملات: %d" % _coins
 	for c in _row.get_children():
+		_row.remove_child(c)
 		c.queue_free()
 	for id in Environments.IDS:
 		_row.add_child(_make_card(id))
-	_row.add_child(_make_locked())
+
 
 func _make_card(id: String) -> Control:
 	var look: Array = LOOK.get(id, LOOK["khartoum"])
@@ -67,7 +71,7 @@ func _make_card(id: String) -> Control:
 	v.add_theme_constant_override("separation", 10)
 	card.add_child(v)
 	var pv := Control.new()
-	pv.custom_minimum_size = Vector2(268, 150)
+	pv.custom_minimum_size = Vector2(268, 82)
 	pv.clip_contents = true
 	pv.add_child(MUI.gradient_bg(look[0], look[1]))
 	var road := ColorRect.new()
@@ -98,7 +102,7 @@ func _make_locked() -> Control:
 	card.add_child(v)
 	var pv := ColorRect.new()
 	pv.color = Color("0f1b29")
-	pv.custom_minimum_size = Vector2(268, 150)
+	pv.custom_minimum_size = Vector2(268, 82)
 	var lk := MUI.label("مغلق", 40, MUI.WHITE, 4)
 	lk.set_anchors_preset(Control.PRESET_FULL_RECT)
 	pv.add_child(lk)

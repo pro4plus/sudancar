@@ -10,10 +10,12 @@ extends RefCounted
 
 const KHARTOUM := "khartoum"
 const OMDURMAN := "omdurman"
-const IDS: Array[String] = [KHARTOUM, OMDURMAN]
+const IDS: Array[String] = [KHARTOUM, OMDURMAN, "nile", "desert"]
 const NAMES := {
 	KHARTOUM: "شارع 15 الخرطوم",
 	OMDURMAN: "سوق أم درمان",
+	"nile": "ضفاف النيل",
+	"desert": "صحراء الشمال",
 }
 
 static func is_valid(env_id: String) -> bool:

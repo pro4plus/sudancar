@@ -248,3 +248,36 @@ Khaled's `pro4plus/sudancar` repo while keeping his arcade update.
   Hilux centred on the road with wheels clear of the buttons, bigger
   button labels, v1.2 visible. Garage (lorry) screenshot: lorry
   fully visible between two square arrows, strip + panel fit.
+
+## v1.3 (his zip, 2026-12-08) — uploaded to sudancar
+
+- خالد sent `sudancar-v1.3_3_ii5b.zip` (full tree, based on 1d72688)
+  and said «ارفع التعديل دا في sudancar».
+- **New:** two environments — «ضفاف النيل» (nile) and «صحراء الشمال»
+  (desert) via new `environments/landscape.gd` + `landscape_art.gd`,
+  registered in `scripts/environments.gd`; env picker is now a 2×2
+  grid with smaller previews (150→82 px).
+- **Terrain:** X_START −600→−3000, DIRT_DEPTH 1500→4000; per-env
+  height factor (nile 0.65 flatter, desert 1.05 rougher); desert dirt
+  colour; Khartoum/Omdurman TILE 4800→14400 with enlarged sky rects.
+- **Physics retune (his):** torque 29→35, air torque 26→18 (and
+  ×0.45 in the air branch), AIR_BOOST_PEAK 16→5, T_ANG_DAMP
+  0.24→0.65, TIME_DILATION 2.0→1.65, centre of mass +12 y, spin cap
+  1.6/8.0→1.1/4.0, signed reverse. Flip detection stricter
+  (up.y>0.55 + ground contact), timers 2.0→2.5 s / 0.75→1.6 s.
+- **UI:** flatter style (box border 4→2, depth 8→3, shadow 6→3,
+  button outline 6→2; green 43c32b→168a65, blue 2f8cf0→2566a5);
+  pause overlay taller (440→520) with MUI buttons; garage car
+  420→350, car-box (440,200)→(380,240).
+- **Version fixes by the assistant:** `project.godot` said 1.3 but
+  `export_presets.cfg` still said 1.2/code 3 — set to 1.3/code 4;
+  menu label was still hardcoded «v1.2» — set to «v1.3».
+- **Validation (sandbox, 2026-12-08):** import clean, 0 errors.
+  Menu/env/garage screenshots eye-verified (v1.3 label, 2×2 env
+  grid, garage fits). 8 s autotest: **210.2 m / 33 coins / 82%**
+  (v1.2: 124.4 m / 20). Modulated finish: **PASS 3000.6 m / 495**.
+  **Flip test: FAIL — first big flight only 83° (need 360°)**
+  (v1.2: 388° PASS). The weaker boost (5) + spin cap (4.0) + air
+  torque make a full 360° flip effectively impossible; the truck
+  flies ~3.5 s but rotates ~83°. This was reported to خالد before
+  the push; no APK was built from v1.3 yet — the flip decision is his.

@@ -301,7 +301,7 @@ func _ready() -> void:
 	# SOLVE (2026-12-07): the base zoom is the player's saved choice
 	# (HUD +/− buttons, wheel, keys, pinch; persisted in save.cfg —
 	# merged from the redesign, clamped to the port's 0.55..1.8 range).
-	_zoom_level = save.camera_zoom
+	_zoom_level = clampf(save.camera_zoom, ZOOM_MIN, ZOOM_MAX)
 	# FIXES4 — lookahead 140 -> 180 px: the camera lerp lags behind an
 	# accelerating truck (~70 px of world lag at speed), so with the
 	# old 140 the chassis rendered at ~42% across while driving, just
@@ -626,12 +626,12 @@ func _process(delta: float) -> void:
 		# ~0.4 s, so a continuous 2 s inversion cannot false-positive
 		# on a flip — it means the truck is stuck on its roof.
 		var up: Vector2 = Vector2.UP.rotated(vehicle.chassis.rotation)
-		if up.y > 0.3:
+		if up.y > 0.55 and vehicle.chassis.get_contact_count() > 0:
 			flip_timer += delta
 		else:
 			flip_timer = 0.0
 		hud.set_flip_visible((flip_timer > 0.3 or _inv_slow_timer > 0.3) and not game_over)
-		if flip_timer > 2.0:
+		if flip_timer > 2.5:
 			_end_run("flip")
 		# SOLVE (2026-12-07): inverted-and-wedged detector. The 2 s
 		# rule above misses a truck that rolls/flips slowly into a pit
@@ -655,7 +655,7 @@ func _process(delta: float) -> void:
 		elif absf(rot_n) < deg_to_rad(60.0) or speed_kmh > 15.0 or not _any_contact:
 			_inv_slow_timer = 0.0
 		# else: grey zone (60-120 deg, slow, grounded) — hold the timer.
-		if _inv_slow_timer > 0.75 and not game_over:
+		if _inv_slow_timer > 1.6 and not game_over:
 			_end_run("flip")
 		elif fuel <= 0.0 and speed_kmh < 3.0:
 			_end_run("fuel")
