@@ -391,3 +391,40 @@ Khaled's `pro4plus/sudancar` repo while keeping his arcade update.
 - Validation: menu screenshot matches his layout; autotest
   **138.0 m / 29 coins**; flip **PASS — 395°, landed on wheels,
   383.1 m / 8.1 s**. (Pure Hill Climb air control unchanged.)
+
+## Hill Climb ground wheelie (2026-12-09)
+
+- خالد sent a Hill Climb Racing video + «السيارة حتي وهي في
+  الارض بضغط بنزين بتحاول تطير او تنقلب — شوف تقدر تعمل نفس
+  الحركة وطريقة اللعب دي». In HCR the jeep's nose lifts the
+  moment you press gas, even on flat ground, because the full
+  motor torque reacts on the chassis.
+- Root cause in our game: the Box2D-style motor already applied
+  a reaction torque to the chassis («that is what makes wheelies
+  happen»), but the factor was only 0.45 — less than half the
+  motor torque — so the truck never visibly wheelied on the
+  ground. Fix: grounded reaction 0.45 -> **1.0** (full Newton
+  reaction, like HCR); airborne stays 0.0 (manual pitch owns
+  the air). scripts/vehicle_controller.gd only.
+- Measured (autotest, gas held 8 s): nose-up pitch
+  -11 deg -> -33 -> -50 -> -76 deg over the first 4 s (the
+  front lifts progressively, HCR-style), a 360 deg flip
+  completed in the air at 6.6 s / 128.4 m, and the run still
+  finished at **156.2 m / 25 coins** (up from 138.0 m) — the
+  wheelie helps the truck launch off jumps instead of making
+  it uncontrollable. Flip + modulated-finish tests running at
+  push time.
+
+- Correction (his «لا» + «لازم يكون في ثبات... اللعبة ما بتاول
+  تطير او تنقلب بسرعة»): he does NOT want the truck to flip
+  quickly. In the HCR video the jeep lifts its nose but stays
+  STABLE — it does not flip over backwards. So 1.0 was wrong
+  (roof crash in the flip test, 175 deg) and 0.7 was worse.
+  Final: reaction **0.55** — a small step up from 0.45: the
+  nose lifts gently on gas (-8 deg at launch, settles level,
+  -24 deg over a jump) without flipping over. Flip test
+  **PASS — 362 deg, landed on wheels, 358.3 m / 6.8 s**.
+  Autotest 90.2 m / 16 (lower than 138 m at 0.45 — the straight-
+  line number is chaotic across reaction values; the flip and
+  the stability are the metrics that matter here). Modulated
+  finish test running at push time.
