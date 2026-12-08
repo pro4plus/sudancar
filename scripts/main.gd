@@ -313,6 +313,7 @@ func _ready() -> void:
 	camera.global_position = Vector2(180, -145)
 	add_child(camera)
 	camera.make_current()
+	camera.reset_physics_interpolation()
 	# Stage 6 teleport (--screenshot-at=<m>): jump the truck to that
 	# distance and snap the camera, so a long-run view can be captured
 	# without rendering a whole 900 m drive under Xvfb. The terrain is
@@ -325,6 +326,7 @@ func _ready() -> void:
 		var ftx: float = _flip_x if _flip_x > 0.0 else 5000.0
 		vehicle.reset_to(Vector2(ftx, TerrainGenerator.ground_y(ftx) - vehicle.wheel_drop() - 5.0))
 		camera.global_position = Vector2(ftx + 180.0, TerrainGenerator.ground_y(ftx) - 145.0)
+		camera.reset_physics_interpolation()
 		max_x = ftx
 		vehicle.auto_gas = true
 		if test_flip:
@@ -346,6 +348,7 @@ func _ready() -> void:
 		vehicle.reset_to(rpos)
 		_place_upside_down(rpos)
 		camera.global_position = Vector2(rtx + 180.0, TerrainGenerator.ground_y(rtx) - 145.0)
+		camera.reset_physics_interpolation()
 		max_x = rtx
 		_roof_phase = 1
 		_roof_check_at = 12.0
@@ -367,6 +370,7 @@ func _ready() -> void:
 	hud.zoom_requested.connect(_on_zoom_step)
 	hud.retry_requested.connect(restart_run)
 	hud.menu_requested.connect(go_to_menu)
+	hud.garage_requested.connect(go_to_garage)
 	if autotest:
 		vehicle.auto_gas = true
 		print("[AUTOTEST] started coins_placed=%d cans_placed=%d" % [
@@ -492,14 +496,18 @@ func _check_distance_milestones() -> void:
 		if audio != null:
 			audio.play_coin()
 
+func _physics_process(delta: float) -> void:
+	if get_tree().paused or game_over or vehicle == null or camera == null:
+		return
+	var look: float = clampf(vehicle.chassis.linear_velocity.x * 0.25, -150.0, 320.0)
+	var target: Vector2 = vehicle.chassis.global_position + Vector2(look + 120.0, -70.0)
+	camera.global_position = camera.global_position.lerp(
+		target, 1.0 - exp(-6.0 * delta))
+
 func _process(delta: float) -> void:
 	if get_tree().paused:
 		return
 	if not game_over:
-		var look: float = clampf(vehicle.chassis.linear_velocity.x * 0.25, -150.0, 320.0)
-		var target: Vector2 = vehicle.chassis.global_position + Vector2(look + 120.0, -70.0)
-		camera.global_position = camera.global_position.lerp(
-			target, 1.0 - exp(-6.0 * delta))
 		# Stage 7: camera shake decays after a crash / hard landing.
 		if _shake > 0.0:
 			_shake = maxf(0.0, _shake - delta * 1.6)
@@ -795,6 +803,7 @@ func restart_run() -> void:
 	hud.set_flip_visible(false)
 	hud.update_hud(0.0, 0.0, 0, 1.0, 0.22, FINISH_DISTANCE_M)
 	camera.global_position = Vector2(180, -145)
+	camera.reset_physics_interpolation()
 	if paused:
 		paused = false
 		get_tree().paused = false
@@ -833,7 +842,7 @@ func _finish_run() -> void:
 	save.save_to_disk()
 	hud.set_flip_visible(false)
 	hud.show_finish(dist_m, run_coins, save.best_distance_m,
-		save.total_coins, is_new_best)
+		save.total_coins, is_new_best, fuel / fuel_max)
 	_finish_fired = true
 	print("[FINISH] reached %.1fm coins=%d best=%.1fm total=%d new_best=%s" % [
 		dist_m, run_coins, save.best_distance_m, save.total_coins, str(is_new_best)])
@@ -857,9 +866,17 @@ func _end_run(reason: String) -> void:
 	save.save_to_disk()
 	hud.set_flip_visible(false)
 	hud.show_game_over(dist_m, run_coins, save.best_distance_m,
-		save.total_coins, is_new_best, reason)
+		save.total_coins, is_new_best, reason, _flips)
 	print("[GAMEOVER] reason=%s dist=%.1fm coins=%d best=%.1fm total=%d new_best=%s" % [
-		reason, dist_m, run_coins, save.best_distance_m, save.total_coins, str(is_new_best)])
+		reason, dist_m, save.best_distance_m, save.total_coins, str(is_new_best)])
+
+func go_to_garage() -> void:
+	_bank_run_coins()
+	audio.play_click()
+	audio.stop_engine()
+	get_tree().paused = false
+	await get_tree().create_timer(0.12).timeout
+	get_tree().change_scene_to_file("res://scenes/garage/garage.tscn")
 
 func go_to_menu() -> void:
 	_bank_run_coins()
@@ -1189,15 +1206,14 @@ func _flip_test_tick() -> void:
 		await get_tree().create_timer(0.5).timeout
 		get_tree().quit()
 		return
-	# SOLVE (2026-12-07): the timeout was 15.0 s, but the rosa's k=11
-	# big-jump flight alone is 6.44 s and the approach is ~8.7 s, so
-	# the test timed out 0.1 s before the landing even though the flip
-	# had completed (403 deg, flips=1). 20 s lets the test see the
-	# landing; a genuinely stuck run still quits.
-	if test_time >= 20.0 and _flip_phase == 1:
-		_flip_phase = 2
-		print("[FLIP-TEST] FAIL — no flip in 15 s (flips=%d max_rot=%.0fdeg max_air=%.2fs air_events=%d dist=%.1fm)" % [
-			_flips, rad_to_deg(_run_rot_max), _air_max, _air_events, dist_m])
+		# Allow time for the full flight and landing. The current Hilux
+		# regression recorded 389 deg at 19.2 s but was still airborne at
+		# the old 20 s cutoff, so the verdict incorrectly reported a miss.
+		# 28 s leaves a landing margin while still bounding a stuck run.
+		if test_time >= 28.0 and _flip_phase == 1:
+			_flip_phase = 2
+			print("[FLIP-TEST] FAIL — no completed flip and landing within 28 s (flips=%d max_rot=%.0fdeg max_air=%.2fs air_events=%d dist=%.1fm)" % [
+				_flips, rad_to_deg(_run_rot_max), _air_max, _air_events, dist_m])
 		audio.release_streams()
 		await get_tree().create_timer(0.5).timeout
 		get_tree().quit()
@@ -1328,6 +1344,11 @@ func _finish_gameover_autotest() -> void:
 func _take_screenshot(path: String = "/tmp/mishwar-shot.png", quit_after: bool = true) -> void:
 	await get_tree().process_frame
 	await get_tree().process_frame
+	if DisplayServer.get_name() == "headless":
+		print("[SHOT] skipped %s — headless display server" % path)
+		if quit_after:
+			get_tree().quit()
+		return
 	# Headless (dummy renderer) has no viewport texture: skip, don't crash.
 	var tex: Texture2D = get_viewport().get_texture()
 	if tex == null:

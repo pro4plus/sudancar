@@ -39,4 +39,5 @@ environment/defaults/default_clear_color=Color(0.62, 0.83, 0.93, 1)
 [physics]
 
 common/physics_ticks_per_second=120
+common/physics_interpolation=true
 2d/solver/solver_iterations=12

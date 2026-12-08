@@ -61,6 +61,7 @@ const T_WHEEL_ANG_DAMP := 0.02
 const T_REVERSE_BELOW_MS := 1.2 # brake held below this speed = reverse
 const T_REVERSE_FRAC := 0.28    # reverse top speed (fraction of forward)
 const T_BAUMGARTE := 0.2
+const AIR_SPIN_CAP_DECEL := 24.0 # rad/s^2; ease excess spin instead of snapping angular velocity
 
 # World scale: 1 m = 94.8 px (a Hilux is 4.4 m = 417 px). Local to the
 # vehicle so the terrain / HUD scale (30 px per m) is left untouched.
@@ -417,15 +418,16 @@ func _physics_process(dt: float) -> void:
 						mult = 0.0
 				chassis.apply_torque(dir * base_px * mult)
 			# Ordinary road hops are not flip opportunities: keep their
-			# rotation gentle even when the player holds the pedal. Big
-			# jumps retain a higher cap so deliberate flips remain possible.
-			var spin_limit: float = (1.6 if not _air_on_big else AIR_MAX_W) / td
-			if absf(chassis.angular_velocity) > spin_limit:
-				chassis.angular_velocity = signf(chassis.angular_velocity) * spin_limit
+				# rotation gentle even when the player holds the pedal. Big
+				# jumps retain a higher cap so deliberate flips remain possible.
+				var spin_limit: float = (1.6 if not _air_on_big else AIR_MAX_W) / td
+				if absf(chassis.angular_velocity) > spin_limit:
+					var spin_target: float = signf(chassis.angular_velocity) * spin_limit
+					chassis.angular_velocity = move_toward(chassis.angular_velocity, spin_target, AIR_SPIN_CAP_DECEL * dt)
 		else:
-			# SOLVE (2026-12-07): auto-level assist — airborne with
-			# NEITHER pedal held, the truck eases toward level (gentle
-			# PD, capped at the base air torque). The cliff lips pitch
+				# SOLVE (2026-12-07): auto-level assist — airborne with
+				# NEITHER pedal held, the truck eases toward level (gentle
+				# PD, capped at the base air torque). The cliff lips pitch
 			# the truck nose-down ~70 deg/s at takeoff and pure mod
 			# (gas off in the air) has no correction, so the truck
 			# landed nose-first and wedged (k=19 kicker, k=23 big
@@ -472,6 +474,8 @@ func reset_to(pos: Vector2, keep_frozen: bool = false) -> void:
 		w.linear_velocity = Vector2.ZERO
 		w.angular_velocity = 0.0
 		w.rotation = 0.0
+		w.reset_physics_interpolation()
+	chassis.reset_physics_interpolation()
 	_mot = 0.0
 	if not keep_frozen:
 		_unfreeze_after_physics_frame()

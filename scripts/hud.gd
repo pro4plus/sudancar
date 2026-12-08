@@ -33,6 +33,7 @@ signal resume_requested
 signal retry_requested
 signal zoom_requested(step: int) # +1 closer, -1 farther
 signal menu_requested
+signal garage_requested
 
 # FIXES4 — a metal pedal: a Button whose whole face is drawn in code
 # (steel plate, top highlight, punched grip holes, stamped label).
@@ -265,6 +266,12 @@ var _rpm_dial: DialGauge
 var _progress: FinishProgressBar
 var _distance_milestone_label: Label
 var _milestone_tween: Tween
+var _result_overlay: MResultOverlay
+var _hud_draw_elapsed := 0.0
+var _speed_target := 0.0
+var _speed_shown := 0.0
+var _rpm_target := 0.22
+var _rpm_shown := 0.22
 var _font: Font
 var _font_bold: Font
 
@@ -476,8 +483,11 @@ func _build() -> void:
 	add_child(_distance_milestone_label)
 
 	_build_pause_overlay()
-	_build_gameover_overlay()
-	_build_finish_overlay()
+	_result_overlay = MResultOverlay.new()
+	_result_overlay.retry.connect(func() -> void: retry_requested.emit())
+	_result_overlay.garage.connect(func() -> void: garage_requested.emit())
+	_result_overlay.menu.connect(func() -> void: menu_requested.emit())
+	add_child(_result_overlay)
 
 func _overlay_dim() -> ColorRect:
 	var dim := ColorRect.new()
@@ -618,6 +628,20 @@ func _build_finish_overlay() -> void:
 
 func _process(delta: float) -> void:
 	_hud_draw_elapsed += delta
+	# Ease the needles toward the latest physics values instead of snapping
+	# on each physics tick; redraw at 60 Hz even on 120 Hz physics.
+	var needle_blend: float = 1.0 - exp(-12.0 * delta)
+	_speed_shown = lerpf(_speed_shown, _speed_target, needle_blend)
+	_rpm_shown = lerpf(_rpm_shown, _rpm_target, needle_blend)
+	_speed_dial.value = clampf(_speed_shown / 150.0, 0.0, 1.0)
+	_speed_dial.readout = "%d" % int(round(_speed_shown))
+	_rpm_dial.value = clampf(_rpm_shown, 0.0, 1.0)
+	_rpm_dial.readout = "%d" % int(round(_rpm_shown * 8.0))
+	if _hud_draw_elapsed >= 1.0 / 60.0:
+		_hud_draw_elapsed = 0.0
+		_speed_dial.queue_redraw()
+		_rpm_dial.queue_redraw()
+		_progress.queue_redraw()
 	# Coin counter pop: brief scale-up after a pickup.
 	if _coin_pop_timer > 0.0:
 		_coin_pop_timer -= delta
@@ -628,32 +652,27 @@ func _process(delta: float) -> void:
 
 # FIXES4 — new signature: rpm_frac (0..1, engine revs for the RPM dial)
 # and finish_m (the finish-line distance for the progress bar).
-var _hud_draw_elapsed := 0.0
-
 func update_hud(distance_m: float, speed_kmh: float, coins: int, fuel_frac: float, rpm_frac: float, finish_m: float) -> void:
-	_distance_label.text = "المسافة: %d م" % int(distance_m)
+	var distance_text := "المسافة: %d م" % int(distance_m)
+	if _distance_label.text != distance_text:
+		_distance_label.text = distance_text
 	var new_text := "%d" % coins
 	if new_text != _coin_label.text:
 		_coin_label.text = new_text
 		_coin_pop_timer = 0.25
-		var f: float = clampf(fuel_frac, 0.0, 1.0)
-		_fuel_fg.size.x = 250.0 * f
-		_fuel_fg.color = Color(0.90, 0.20, 0.15) if f < 0.25 else Color(0.95, 0.55, 0.10)
-		# Dials: speed 0..150 km/h, RPM 0..8 (x1000, display only).
-		_speed_dial.value = clampf(speed_kmh / 150.0, 0.0, 1.0)
-		_speed_dial.readout = "%d" % int(speed_kmh)
-		_rpm_dial.value = clampf(rpm_frac, 0.0, 1.0)
-	_rpm_dial.readout = "%d" % int(round(clampf(rpm_frac, 0.0, 1.0) * 8.0))
+	# Fuel and engine gauges are independent from the coin counter.
+	var f: float = clampf(fuel_frac, 0.0, 1.0)
+	_fuel_fg.size.x = 250.0 * f
+	_fuel_fg.color = Color(0.90, 0.20, 0.15) if f < 0.25 else Color(0.95, 0.55, 0.10)
+	_speed_target = clampf(speed_kmh, 0.0, 150.0)
+	_rpm_target = clampf(rpm_frac, 0.0, 1.0)
 	# Progress to the finish line.
 	var frac: float = clampf(distance_m / maxf(finish_m, 1.0), 0.0, 1.0)
 	_progress.frac = frac
-	if _hud_draw_elapsed >= 1.0 / 30.0:
-		_hud_draw_elapsed = 0.0
-		_speed_dial.queue_redraw()
-		_rpm_dial.queue_redraw()
-		_progress.queue_redraw()
 	var remain: int = int(maxf(0.0, finish_m - distance_m))
-	_remain_label.text = "المتبقي للنهاية: %d م" % remain
+	var remain_text := "المتبقي للنهاية: %d م" % remain
+	if _remain_label.text != remain_text:
+		_remain_label.text = remain_text
 
 func show_distance_milestone(meters: int) -> void:
 	if _distance_milestone_label == null:
@@ -679,24 +698,33 @@ func show_pause(value: bool) -> void:
 	if value:
 		_refresh_audio_controls()
 
-func show_game_over(distance_m: float, coins: int, best_m: float, total_coins: int, is_new_best: bool, reason: String) -> void:
-	_go_title.text = "انقلبت المركبة!" if reason == "flip" else "نفد الوقود!" if reason == "fuel" else "انتهت الجولة!"
-	_go_distance.text = "المسافة: %d م" % int(distance_m)
-	_go_coins.text = "العملات: %d" % coins
-	_go_best.text = "أفضل مسافة: %d م" % int(best_m)
-	_go_total.text = "مجموع العملات: %d" % total_coins
-	_go_newbest.visible = is_new_best
-	_gameover_overlay.visible = true
+func show_game_over(distance_m: float, coins: int, best_m: float, total_coins: int, is_new_best: bool, reason: String, flips: int = 0) -> void:
+	var reason_text := "انقلبت المركبة" if reason == "flip" else "نفد الوقود" if reason == "fuel" else "انتهت الجولة"
+	_result_overlay.show_result(false, {
+		"reason": reason_text,
+		"distance_m": distance_m,
+		"coins": coins,
+		"best_m": best_m,
+		"total_coins": total_coins,
+		"is_new_best": is_new_best,
+		"flips": flips,
+	})
 
-func show_finish(distance_m: float, coins: int, best_m: float, total_coins: int, is_new_best: bool) -> void:
-	_fin_distance.text = "المسافة: %d م" % int(distance_m)
-	_fin_coins.text = "العملات: %d" % coins
-	_fin_best.text = "أفضل مسافة: %d م" % int(best_m)
-	_fin_total.text = "مجموع العملات: %d" % total_coins
-	_fin_newbest.visible = is_new_best
-	_finish_overlay.visible = true
+func show_finish(distance_m: float, coins: int, best_m: float, total_coins: int, is_new_best: bool, fuel_left: float = 1.0) -> void:
+	_result_overlay.show_result(true, {
+		"distance_m": distance_m,
+		"coins": coins,
+		"best_m": best_m,
+		"total_coins": total_coins,
+		"is_new_best": is_new_best,
+		"fuel_left": fuel_left,
+	})
 
 func hide_overlays() -> void:
 	_pause_overlay.visible = false
-	_gameover_overlay.visible = false
-	_finish_overlay.visible = false
+	if _gameover_overlay != null:
+		_gameover_overlay.visible = false
+	if _finish_overlay != null:
+		_finish_overlay.visible = false
+	if _result_overlay != null:
+		_result_overlay.hide_result()
