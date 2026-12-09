@@ -23,7 +23,7 @@ extends Node2D
 # ------------------------------------------------------------------
 const T_CHASSIS_KG := 3.2
 const T_WHEEL_KG := 0.67
-const T_TORQUE := 48.0          # N*m  rear motor max torque, a modest launch/acceleration boost
+const T_TORQUE := 48.0          # N*m  rear motor max torque — 55.0 was tried for the harder update but caused an accidental flip in the 8 s autotest (flips=1, max_air_rot 368 deg), so 48.0 is kept
 const T_TOP_SPEED_MS := 15.0    # m/s  raised from 12.0 — the truck was too slow for the restored big jump: it arrived at the steep ramp at ~27 km/h and tipped over backward onto its roof at the 957 m jump (modulated finish driver). At 15 m/s it arrives fast enough to launch cleanly instead of tipping, and the flip gets more airtime. Still well below build-17's 26 m/s, so the stable grounded feel is kept.
 const T_ACCEL := 82.0           # rad/s^2  quicker throttle response
 const T_BRAKE_TORQUE := 40.0    # N*m  both wheels
@@ -56,7 +56,7 @@ const T_SUS_ZETA := 0.95        # suspension damping ratio
 const T_SUS_EFF_KG := 2.2       # effective mass the spring is tuned for
 const T_TRAVEL_UP := 0.22       # m  compression limit
 const T_TRAVEL_DOWN := 0.30     # m  extension limit
-const T_ANG_DAMP := 1.0         # resist runaway pitch after landing and on street hops — was 2.2 (stability update 1). Lowered so the intentional flip spin is not damped out: at 2.2 the air spin capped at ~3.7 rad/s and the big-jump flip stalled at 199-227 deg. 1.0 still resists runaway pitch (build-17 used 0.65 with a working flip); the ground pitch assist + low motor reaction + gravity 15 keep the truck planted on small kickers.
+const T_ANG_DAMP := 1.5         # resist runaway pitch after landing and on street hops — was 2.2 (stability update 1) then 1.0. At 2.2 the air spin capped at ~3.7 rad/s and the big-jump flip stalled at 199-227 deg; at 1.0 the flip works (398 deg) but a kicker can launch the truck into an accidental flip in the finish test (upside down at 821 m, run-to-run chaos). 1.5 is the middle: it should damp launch rotation without killing the gas-driven intentional flip. Re-test both.
 const T_WHEEL_ANG_DAMP := 0.02
 const T_REVERSE_BELOW_MS := 1.2 # brake held below this speed = reverse
 const T_REVERSE_FRAC := 0.28    # reverse top speed (fraction of forward)
@@ -105,6 +105,7 @@ var _chassis_inertia := 1.0
 var _wheel_r_px := 40.0
 var _wheel_inertia := 1.0
 var _mot := 0.0 # ramped engine target (rad/s, Godot sign: + = forward)
+var _boost_t := 0.0 # speed-boost pad timer (s) — while > 0 the truck surges
 var _pivots := {}
 var _air_input := 0.0
 var _air_time := 0.0 # SOLVE: continuous both-wheels-off time (s) — flip boost gate
@@ -389,21 +390,36 @@ func _physics_process(dt: float) -> void:
 	# Fuel was ruled out (diagnostic run: all 6 cans collected, never
 	# ran dry) — the bottleneck was pure speed through the zones.
 	match surface:
+		# 2026-12-09 (harder + more exciting): limits at build-21
+		# values (mud 50, sand 58, water 65, rock 70) — loosening
+		# them to 58/64/70/76 did NOT help leg 5 (the truck ran dry
+		# at 2114 m vs 2133 m before: the bottleneck is the big
+		# jump pit climb, not the surface caps), so the build-21
+		# limits are kept and the pit is fixed instead. The
+		# surfaces are still harder than build-21 overall because
+		# they are far more frequent (spacing 650 vs 780, more
+		# mud/water slots) and the hills/fuel are harder.
 		TerrainGenerator.SURF_MUD:
 			limit *= 0.50
 			resistance = 1.5
-			if want_gas: tr *= 0.95
+			if want_gas: tr *= 0.90
 		TerrainGenerator.SURF_SAND:
 			limit *= 0.58
 			resistance = 1.3
-			if want_gas: tr *= 0.95
+			if want_gas: tr *= 0.90
 		TerrainGenerator.SURF_WATER:
 			limit *= 0.65
 			resistance = 1.6
-			if want_gas: tr *= 0.90
+			if want_gas: tr *= 0.85
 		TerrainGenerator.SURF_ROCK:
 			limit *= 0.70
 			resistance = 1.2
+			if want_gas: tr *= 0.90
+		TerrainGenerator.SURF_BOOST:
+			# Green chevron pad: arm a 1.5 s burst (refreshed every
+			# frame while the truck is on the pad). Applied below.
+			if not airborne:
+				_boost_t = 1.5
 	if resistance > 0.0 and speed > limit:
 		var excess: float = speed - limit
 		var dv: float = minf(excess, excess * resistance * dt)
@@ -411,7 +427,27 @@ func _physics_process(dt: float) -> void:
 			body.apply_central_impulse(Vector2(-signf(chassis.linear_velocity.x) * dv * body.mass, 0.0))
 		if want_gas:
 			tr *= clampf(limit / maxf(speed, 1.0), 0.65, 1.0)
+	# Speed boost: while the timer runs, raise the motor target
+	# (+35% top speed) and the torque (+60%) so the truck actually
+	# surges instead of just spinning harder against the same cap.
+	# Only while gassing (a coasting truck is not pushed); the timer
+	# still ticks down so the burst cannot be saved up. (The pads
+	# sit just past the hill crests, so the burst fires on the
+	# landing, not into a launch.)
+	if _boost_t > 0.0:
+		_boost_t -= dt
+		if want_gas:
+			_mot = top_w * 1.35
+			tr *= 1.6
 	# Follow the local road pitch while either tyre is in contact.
+	# (2026-12-09: three variants were tried to stop the assist
+	# slamming the truck nose-down on the big jump's cliff lip —
+	# a slope clamp, a both-wheels condition, and a cliff-edge
+	# skip — but ALL of them caused an accidental flip in the 8 s
+	# autotest (flips=1, 370-425 deg), while the original
+	# unclamped assist had flips=0. So the original assist is
+	# restored; the big jump crash is handled by the lip geometry,
+	# not by weakening the assist.)
 	if not airborne:
 		var x: float = chassis.global_position.x
 		var slope: float = atan2(TerrainGenerator.ground_y(x + 100.0) - TerrainGenerator.ground_y(x - 100.0), 200.0)
@@ -451,7 +487,7 @@ func _physics_process(dt: float) -> void:
 		var direction: float = float(want_brake) - float(want_gas)
 		_air_input = move_toward(_air_input, direction, 12.0 * dt)
 		var agility: float = clampf(cfg.AIR_CONTROL_TORQUE / REF_AIR_TORQUE / _mass_k, 0.80, 1.20)
-		var target_spin: float = _air_input * 6.5 * agility
+		var target_spin: float = _air_input * 5.5 * agility
 		var acceleration: float = clampf((target_spin - chassis.angular_velocity) * 8.0, -20.0, 20.0)
 		# No forced flip or automatic upright snap; release gently damps spin.
 		if direction == 0.0 and absf(_air_input) < 0.01:

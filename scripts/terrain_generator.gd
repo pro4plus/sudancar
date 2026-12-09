@@ -76,7 +76,7 @@ static func ground_y(x: float) -> float:
 		factor = 0.65
 	elif environment_id == "desert":
 		factor = 1.05
-	return y * blend * factor * 1.05 + _feature_at(x)
+	return y * blend * factor * 1.05 + _feature_at(x) # 2026-12-09: hills back to 1.05 (build-21) — 1.15 made the rolling hills too steep (~17 deg) and the truck high-centred on its belly at ~1340 m (nose-up 18 deg on a steep downhill, wheels in the air, fuel burned out while stuck). The harder heights come from the hill FEATURES (120 deep), not from steepening the base rolling hills.
 
 # FIXES2 — discrete road features (HCR jumps + potholes).
 # Before this fix the street's crests needed only 17-143 px/s^2 of
@@ -94,7 +94,7 @@ static func ground_y(x: float) -> float:
 # the road stays gentle. Windows never overlap (kicker reaches 480 px
 # past its centre, min centre gap 1000 px). Same ground_y in both environments.
 const FEAT_FIRST_X := 1400.0 # first feature centre (~47 m)
-const FEAT_SPACING := 780.0 # ~40 m between features (was 1500/~50 m — his «اضف عقبات اكثر», 2026-12-09: more obstacles, closer together)
+const FEAT_SPACING := 650.0 # ~22 m between features (was 780 — his «زود عقبات», 2026-12-09: more obstacles, closer together)
 # FIXES5 — TRUE RAMP KICKER v2 + LIP ASSIST (best air). The v3 hill
 # (0.14 s) and v4 kicker (0.02 s) underperformed; the cliff ramp is
 # the only shape that defeats the wheels' ground-tracking: the front
@@ -142,10 +142,12 @@ const SURF_MUD := 1
 const SURF_WATER := 2
 const SURF_SAND := 3
 const SURF_ROCK := 4
+const SURF_BOOST := 5 # speed boost pad (green chevrons)
 const KIND_SAND := 7
 const KIND_ROCK := 8
 const KIND_HILL := 9
 const KIND_BRIDGE := 10
+const KIND_BOOST := 11 # speed boost pad (green chevrons, flat road + burst)
 
 # FIXES6 — BIG-AIR JUMP (flip jump). Every 6th feature (k % 6 == 5,
 # first at k=5, centre ~8900 px / ~297 m) is a bigger ramp with a long
@@ -168,9 +170,9 @@ const BIG_CREST_LEN := 0.0 # NO flat crest - the ramp runs straight to the lip: 
 const BIG_CORNER_LEN := 20.0 # rounded lip corner (px)
 const BIG_CORNER_D := 12.0 # corner drop (px)
 const BIG_CLIFF_LEN := 40.0 # near-vertical cliff length (px)
-const BIG_CLIFF_D := 320.0 # cliff drop (px) - was 240 (build-17). Deeper pit (pit bottom ~237 px below the approach level) lengthens the fall, restoring the ~1.4 s flight that gravity 15 shortened.
+const BIG_CLIFF_D := 240.0 # cliff drop (px) - was 320. The 320 pit was 237 px deep with a steep rise-back, and the truck kept falling into it and beaching on the rise (stuck at ~1340 m, 5 finish-test fails). A 240 cliff makes the pit 157 px deep with a ~16 deg rise-back the truck can climb out of even at low speed. The flip still has ~1.2 s of air (ramp 95 + fall 157), enough for 360 deg at 5.5 rad/s. Re-test flip + finish.
 const BIG_LAND_LEN := 300.0 # flat pit bottom (px) - shorter, so the rise-back can be longer
-const BIG_BACK_LEN := 450.0 # rise back to the baseline (px, ~16 deg) - longer, so the deeper pit climbs back gently
+const BIG_BACK_LEN := 550.0 # rise back to the baseline (px, ~23 deg) - longer, so the deeper pit climbs back gently. Was 450 (~28 deg) — the truck landed in the pit, lost speed, and could not climb the 28 deg rise-back; it stalled on the slope at ~1340 m and burned fuel until dry (the finish test failed there 4 times). The subagent kept 450 because 550 made leg 3 run dry 10 m short — but that was with 9 cans and tank 100; now there are 12 cans and tank 130, so the fuel margin covers the longer climb.
 
 static func _feat_hash(n: int) -> float:
 	var v: float = sin(float(n) * 12.9898 + 78.233) * 43758.5453
@@ -213,12 +215,29 @@ static func _feature_kind(k: int) -> int:
 	# jump's tail.
 	if k % 24 == 11:
 		return KIND_BIGJUMP
-	if k % 24 == 8 or k % 24 == 9 or k % 24 == 10 or k % 24 == 12:
+	# 2026-12-09 (harder + more exciting): 4-slot runway (was 3) —
+	# spacing tightened to 650 px, so 3 slots is only ~65 m; the truck
+	# needs ~80 m to arrive at the steep ramp fast enough to launch
+	# instead of tipping over backward (build-21 fix).
+	if k % 24 == 7 or k % 24 == 8 or k % 24 == 9 or k % 24 == 10:
 		return KIND_FLAT
+	# Speed boost pads (new fun): green chevrons on FLAT ground.
+	# They sat just after the big hills (k % 24 == 4, 16) first,
+	# but the truck crested the hill, hit the boost while still
+	# unsettled, and launched into an accidental flip in the 8 s
+	# autotest (flips=1, 370-425 deg) — the boost is too close to
+	# the crest. So they move to flat spots: k % 24 == 12 (the
+	# flat exit after the big jump — the boost powers the truck
+	# out of the pit and up to speed) and k % 24 == 18 (a bridge
+	# slot, flat). 2 per 24 slots.
+	if k % 24 == 12 or k % 24 == 18:
+		return KIND_BOOST
 	match k % 12:
 		0: return KIND_BUMP
 		1, 8: return KIND_MUD if _is_dirt_road() else KIND_WATER
-		2, 9: return KIND_POTHOLE
+		# 2026-12-09: slots 2 and 9 are now mud/water instead of
+		# potholes (harder mix — potholes were the plainest feature).
+		2, 9: return KIND_MUD if _is_dirt_road() else KIND_WATER
 		3, 10: return KIND_HILL
 		4, 11: return KIND_ROCK
 		5: return KIND_SAND
@@ -249,6 +268,7 @@ static func surface_at(x: float) -> int:
 			KIND_MUD: return SURF_MUD
 			KIND_WATER: return SURF_WATER
 			KIND_SAND: return SURF_SAND
+			KIND_BOOST: return SURF_BOOST
 			KIND_ROCK, KIND_BRIDGE, KIND_BUMP, KIND_POTHOLE: return SURF_ROCK
 	return SURF_NORMAL
 
@@ -284,9 +304,17 @@ static func _big_jump_at(x: float, k: int) -> float:
 	elif t < BIG_CORNER_LEN + BIG_CLIFF_LEN + BIG_LAND_LEN:
 		return bpit # flat pit bottom — the flight lasts ~1.4 s
 	elif t < BIG_CORNER_LEN + BIG_CLIFF_LEN + BIG_LAND_LEN + BIG_BACK_LEN:
-		# Rise back to the baseline (~16 deg).
+		# Rise back to the baseline — SMOOTHSTEP, not linear.
+		# A linear rise meets the flat pit with a sharp convex corner,
+		# and the truck's belly high-centres on it (wheels in the air,
+		# chassis on the corner, stuck at ~1340 m, fuel burned out
+		# while stuck — the finish test failed there 5 times).
+		# Smoothstep starts flat (no corner for the belly to catch)
+		# and steepens in the middle, so the truck rolls out of the
+		# pit instead of beaching on the edge.
 		var bw: float = (t - BIG_CORNER_LEN - BIG_CLIFF_LEN - BIG_LAND_LEN) / BIG_BACK_LEN
-		return bpit * (1.0 - bw)
+		var s: float = bw * bw * (3.0 - 2.0 * bw)
+		return bpit * (1.0 - s)
 	else:
 		return 0.0
 
@@ -302,6 +330,9 @@ static func _feature_at(x: float) -> float:
 			continue
 		if fkind == KIND_FLAT:
 			continue
+		# Boost pads are flat road (the burst is the effect, not a shape).
+		if fkind == KIND_BOOST:
+			continue
 		var u: float = (x - _center(k)) / _half(k)
 		if absf(u) >= 1.0:
 			continue
@@ -311,7 +342,7 @@ static func _feature_at(x: float) -> float:
 			KIND_MUD: result += 38.0 * d * envelope
 			KIND_WATER: result += 20.0 * d * envelope
 			KIND_POTHOLE: result += 120.0 * d * envelope
-			KIND_HILL: result -= 100.0 * d * envelope
+			KIND_HILL: result -= 100.0 * d * envelope # back to build-21's 100 — 120 + the steep rolling slope high-centred the truck's belly at ~1340 m (nose-up 18 deg on a steep downhill, wheels in the air, fuel burned out while stuck). The finish test passed only 1 in 4 with 120. The harder heights stay in the hill FEATURES (still 100 deep, steeper than flat) + mud/water + tighter spacing; the base rolling hills are already at 1.05.
 			KIND_SAND: result += 30.0 * d * envelope
 			KIND_ROCK: result -= 12.0 * d * envelope * (0.55 + 0.45 * cos(u * PI * 4.0))
 			KIND_BRIDGE: result -= 30.0 * d * envelope + 3.0 * envelope * cos(u * PI * 8.0)
@@ -329,6 +360,7 @@ static func is_big_jump(x: float) -> bool:
 func _ready() -> void:
 	_build_terrain()
 	_build_surface_patches()
+	_build_boost_pads()
 	_build_warning_signs()
 	_build_background()
 	_build_finish_line()
@@ -365,6 +397,42 @@ func _build_surface_patches() -> void:
 		else:
 			patch.color = Color("77716b")
 		add_child(patch)
+
+# 2026-12-09 (harder + more exciting) — SPEED BOOST PADS: a green
+# strip with three chevrons (>>>) painted on the road at each boost
+# slot, so the player SEES the burst coming and aims for it. Purely
+# visual here; the effect lives in VehicleController (surface
+# SURF_BOOST -> 1.5 s of +35% target speed and +60% torque).
+func _build_boost_pads() -> void:
+	var max_k: int = int((X_END - FEAT_FIRST_X) / FEAT_SPACING)
+	for k in range(max_k + 1):
+		if _feature_kind(k) != KIND_BOOST:
+			continue
+		var c: float = _center(k)
+		# Green strip on the road under the chevrons.
+		var strip := Polygon2D.new()
+		var spts := PackedVector2Array()
+		var n: int = 12
+		for i in range(n + 1):
+			var px: float = c - 150.0 + 300.0 * float(i) / float(n)
+			spts.append(Vector2(px, ground_y(px) - 2.0))
+		for i in range(n, -1, -1):
+			var px2: float = c - 150.0 + 300.0 * float(i) / float(n)
+			spts.append(Vector2(px2, ground_y(px2) + 16.0))
+		strip.polygon = spts
+		strip.color = Color(0.10, 0.55, 0.25, 0.55)
+		add_child(strip)
+		# Three chevrons pointing forward (+x).
+		for j in range(3):
+			var cx: float = c - 90.0 + float(j) * 90.0
+			var cy: float = ground_y(cx) - 8.0
+			var chev := Polygon2D.new()
+			chev.polygon = PackedVector2Array([
+				Vector2(-20.0, -18.0), Vector2(14.0, 0.0), Vector2(-20.0, 18.0),
+				Vector2(-8.0, 18.0), Vector2(2.0, 0.0), Vector2(-8.0, -18.0)])
+			chev.position = Vector2(cx, cy)
+			chev.color = Color(0.15, 0.85, 0.35, 0.95)
+			add_child(chev)
 
 # 2026-12-09 (reasonable difficulty) — DANGER WARNING SIGNS: a small
 # yellow triangle on a pole, planted on the road ~650 px (~22 m) before

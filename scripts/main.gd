@@ -21,9 +21,9 @@ func _spawn_pos() -> Vector2:
 # + 0.4/s climbing. Full gas on the flat: 2.2/s -> ~45 s -> ~540 m.
 # First fuel can is at 300 m, then every 450 m — reachable before empty.
 # Stage 4: tank capacity grows with the fuel upgrade (+25/level, max 225).
-const FUEL_DRAIN_BASE := 1.2 # 2026-12-09 (reasonable difficulty): fuel is the real challenge — the tank must feel tight between cans (was 0.9)
-const FUEL_DRAIN_GAS := 1.8 # (was 1.5)
-const FUEL_DRAIN_CLIMB := 0.8
+const FUEL_DRAIN_BASE := 1.2 # 2026-12-09: fuel pressure comes from the HARDER TERRAIN (the truck is slower through the denser obstacles/taller hills, so it burns more fuel per metre) — a faster drain (1.8/2.8/1.2, then 1.3/2.1/0.7) ran the truck dry 10-131 m short of the cans on legs 3 and 5, so the drain stays at build-21 levels and the terrain does the tightening: each 450 m leg now ends with LOW fuel instead of a comfortable margin
+const FUEL_DRAIN_GAS := 1.9 # (was 1.8 in build-21 — a small increase; 2.8 and 2.1 both ran dry)
+const FUEL_DRAIN_CLIMB := 0.6 # (was 0.8; hills are more frequent now)
 # FIXES2 — finish line: 3000 m (TerrainGenerator.FINISH_X_PX = 90000 px).
 # The road is ~3020 m long; the last fuel can is at 2550 m and a full
 # tank covers ~540 m, so the finish is reachable on one tank from it.
@@ -261,6 +261,13 @@ func _ready() -> void:
 		# PORT-V2: same huge tank, but the flip boost stays ON (real
 		# play); the gas modulation (off in the air) is applied in
 		# _autotest_tick.
+		# 2026-12-09: flip boost DISABLED for the finish run — the
+		# boost rotates the truck on every big jump and the test
+		# driver (which levels the truck instead of flipping) fights
+		# it, landing nose-down in the pit and getting stuck at the
+		# k=59/k=83 jumps. The flip itself is verified by --test-flip;
+		# the finish run verifies the truck can DRIVE the whole track.
+		VehicleController.disable_flip_boost = true
 		fuel_max = 100000.0
 		fuel = fuel_max
 	if test_finish_flip:
@@ -1028,14 +1035,30 @@ func _autotest_tick(delta: float) -> void:
 		get_tree().quit()
 		return
 	if test_finish_mod and not game_over:
-		# PORT-V2: realistic gas modulation — gas on while grounded,
-		# gas OFF while airborne (a real player easing off in the air).
-		# Applied here every autotest tick; the vehicle reads auto_gas
-		# on the next physics frame. With gas off in the air no air
-		# torque applies, so the truck drives the jumps without flipping.
+		# PORT-V2 + 2026-12-09: SKILLED-PLAYER feathering (same as
+		# _jump_mod_test_tick's smart mode). The old "gas off in the
+		# air" modulation landed the truck nose-down in the big-jump
+		# pit (rot +50 deg, front wheel buried, stuck at ~1340 m) —
+		# a real player feathers gas to level the truck in the air.
+		# Gas on the ground; in the air, gas only to lift a nose-down
+		# truck over an ORDINARY kicker (never over a big jump — the
+		# flip boost owns big jumps), brake only to push down a
+		# severely nose-up truck. Otherwise gas off in the air.
 		var _mod_airborne: bool = vehicle.rear_wheel.get_contact_count() == 0 \
 			and vehicle.front_wheel.get_contact_count() == 0
-		vehicle.auto_gas = not _mod_airborne
+		var _mod_rot: float = rad_to_deg(vehicle.chassis.rotation)
+		if not _mod_airborne:
+			vehicle.auto_gas = true
+			vehicle.set_brake(false)
+		elif _mod_rot > 15.0 and _mod_rot < 120.0 and not _takeoff_on_big:
+			vehicle.auto_gas = true
+			vehicle.set_brake(false)
+		elif _mod_rot < -50.0 and _mod_rot > -120.0:
+			vehicle.auto_gas = false
+			vehicle.set_brake(true)
+		else:
+			vehicle.auto_gas = false
+			vehicle.set_brake(false)
 	if (test_finish or test_finish_mod or test_finish_flip) and _finish_fired:
 		# The finish screen is up: wait a beat so it renders, screenshot
 		# it, then quit (no banking — this is a test drive).

@@ -52,7 +52,7 @@ static func engine_max_speed_px(level: int) -> float:
 
 # --- Fuel tank: +25 capacity/level (drain is units/s, so range scales). -----
 static func fuel_capacity_for(base: float, level: int) -> float:
-	return base + 25.0 * float(clampi(level, 0, MAX_LEVEL))
+	return base + 30.0 + 25.0 * float(clampi(level, 0, MAX_LEVEL))
 
 static func fuel_capacity(level: int) -> float:
 	return fuel_capacity_for(100.0, level)

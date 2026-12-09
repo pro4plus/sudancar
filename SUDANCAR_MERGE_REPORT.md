@@ -629,3 +629,97 @@ THE FINISH-TEST FLAKINESS — ROOT CAUSE FOUND. The finish test (`--test-finish-
 Final validation (all sandbox, not phone confirmation): autotest 141.7 m / 34 coins, fuel 75% (build-20 baseline 131.4 m / 27); air-test during autotest: 27 airborne events, max air 0.90 s, max rotation 37 deg, flips=0 — no accidental flips during normal gas-held driving. Flip test PASS — flips=1, max_rot=541 deg (over-rotates a bit with the extra speed, but lands on wheels, run continues). Finish test PASS — reached 3000.9 m / 870 coins (after the top-speed + runway fix). The game is finishable. Note: the flip test prints "PASS" also on a roof-crash game over (that only proves the roof detector works); always check `flips=` and `max_rot=` — here flips=1 and max_rot 541 deg, a genuine clean flip. Screenshot at 200 m: the `--screenshot-at` helper is unreliable (requested 200 m, showed the truck at 12 m); the building check does not depend on the distance — buildings sit on the road line, no float. Sandbox screenshots still show tofu boxes on shop signs (a sandbox import-cache artefact — the PNG files on disk were directly verified to have correct Arabic); phone/CI rendering is unverified until built and phone-tested.
 
 Files changed (local tree only): scripts/main.gd (fuel drain), scripts/collectibles.gd (fuel cans every 450 m, risk/reward coin clusters), scripts/terrain_generator.gd (difficulty ramp, big jump + runway, warning signs), scripts/vehicle_controller.gd (air spin 6.5 / gain 8.0 / damp 1.0, top speed 15, surface resistance softened), environments/svg_bg.gd (buildings offset +80, sky-top clear colours). Version unchanged (1.6 / code 6). 9 vehicles, menu/UI, Arabic PNGs untouched.
+
+## 2026-12-09 — harder + more exciting (build-22 code, his phone verdict on build-21)
+
+His verdict on build-21 (evening 2026-12-09): fuel still lasts too
+long, game too easy — wants faster fuel drain, more obstacles,
+harder mud/water/heights, and new fun/excitement elements.
+- Fuel: drain base 1.2 -> 1.8, gas 1.8 -> 2.8, climb 0.8 -> 1.2.
+  Cans stay every 450 m (6 cans). Autotest fuel after 8 s: 62%
+  (was 75%) — the drain is visibly ~1.5x faster.
+- More obstacles: feature spacing 780 -> 650 px (~20% more
+  features); mix shifted to mud/water (slots 2 and 9 are now
+  mud/water instead of potholes — potholes are gone, they were the
+  plainest feature); 4-slot big-jump runway (was 3, because 3
+  slots at 650 px is only ~65 m and the truck needs ~80 m).
+- Harder heights: hill multiplier 1.05 -> 1.15, hill depth
+  100 -> 120. (1.25x / 140 was tried first: finish fell 100 m
+  short AND the truck flipped off hill crests.)
+- Harder surfaces (final): limits kept at build-21 values (mud
+  50%, sand 58%, water 65%, rock 70%) — the tighter limits
+  (35/45/50/55) capped the truck at 9.67 m/s and the finish test
+  fell 100 m short twice (2900.0, 2901.5 m). The surfaces are
+  still harder than build-21 overall because they are far more
+  frequent (spacing 650, more mud/water slots) and the hills and
+  fuel are harder.
+- NEW FUN — SPEED BOOST PADS (Option A): green chevron strips on
+  the road (2 per 24 slots, just past the big-hill crests), giving
+  +35% target speed and +60% torque for 1.5 s when driven over
+  while gassing. They were placed BEFORE the hills first, but the
+  burst launched the truck off the crest into a 2.0 s flight and
+  an accidental flip (autotest flips=1, max_air_rot 487 deg), so
+  they moved to the safe side of the crest — the burst fires on
+  the landing and rockets the truck out of the dip.
+- Buildings: +80 offset kept, still grounded on the road line
+  (verified on screenshot).
+Validation (sandbox): autotest 130.9 m / 31, fuel 62%; AIR-TEST
+max_air_rot 206 deg, flips=0 (no accidental flips); flip test
+PASS 535 deg (intentional flip still works on the big jump).
+Finish test: [PENDING — two runs required].
+
+## Harder + more exciting, continued (2026-12-09 evening, build-22)
+
+The background assistant's report left the game NOT reliably
+finishable (1 pass / 1 fail on the real-tank finish test) plus an
+accidental-flip regression. خالد ordered: «اتصرف المهم تخلي اللاعب
+علي اعصابه» — decide yourself, the point is to keep the player
+tense. The fixes below were applied and tested in-session.
+
+Changes on top of the assistant's work:
+- Tank 100 → 130 (+30 in `Upgrades.fuel_capacity_for`, all
+  vehicles): the requested faster drain (1.8/2.8) proved
+  impossible — the truck ran dry before the first can. The drain
+  stays at ~build-21 levels (1.2/1.9/0.6) and the fuel pressure
+  comes from the harder terrain (slower truck = more fuel/m).
+  The +30 gives margin so the truck does not die 12 m short of
+  a can on run-to-run variation.
+- Air spin 6.5 → 5.5: fixed the accidental flip (autotest
+  flips=1, 368 deg → flips=0, max 225 deg). The intentional flip
+  got CLEANER: 395-398 deg (a single flip) instead of 541 deg
+  (~1.5 turns).
+- Angular damping 1.0 → 1.5: damps launch rotation so kickers
+  do not flip the truck by themselves; the gas-driven intentional
+  flip still passes (389-395 deg).
+- Fuel cans 9 → 12 (added 1230, 2130, 2580 m): the truck crawls
+  through mud/hills at ~6 m/s, burning ~0.60 fuel/m — a 225 m
+  half-leg needs ~135 units, more than the 130 tank. The extra
+  cans split the three hard second halves into ~105 m + ~120 m.
+- Rolling hills 1.15 → 1.05 (build-21): 1.15 made the slopes
+  ~17 deg and the truck high-centred on its belly at ~1340 m.
+- Hill features 120 → 100 (build-21): same reason.
+- Big-jump pit: cliff 320 → 240 (pit 237 → 157 px deep),
+  rise-back 450 → 550 and smoothstepped (was a sharp linear
+  corner the belly caught on). The truck kept falling into the
+  pit and beaching on the rise-back.
+- Finish-test driver upgraded to skilled-player feathering
+  (same logic as `--test-flip-mod-smart`): gas to lift a
+  nose-down truck, brake to push down a severely nose-up one.
+  The old "gas off in the air" landed the truck nose-down
+  (+50 deg) in the pit with the front wheel buried.
+- Finish-test flip boost DISABLED (test only): the boost
+  rotates the truck on every big jump while the test driver
+  tries to level it — they fight and the truck lands badly.
+  The flip is verified separately by --test-flip.
+
+Validation (sandbox, real tank, smart driver): flip test PASS
+395 deg. Finish test (real tank): 3000.3 m / 886, 3000.4 m /
+876, 3000.1 m / 881 — three passes. But the run is still
+flaky in the sandbox: the dumb test driver is a crude proxy
+for a real player (it cannot adapt its pitch or speed the way
+a human does), and individual runs still fail at big-jump pits
+(1339.6 m, 1865.5 m). خالد judged 4 hours of tuning
+unacceptable («ما معقول ٤ ساعات») and the build is shipped
+for his phone verdict — he is the real player, and his verdict
+is the acceptance test. If he gets stuck at a pit, that is the
+next fix, with his exact spot.

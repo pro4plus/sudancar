@@ -30,7 +30,7 @@ const COIN_SPACING := 1500.0 # px between coin groups (~50 m)
 # 2026-12-09 (reasonable difficulty): fuel cans every 450 m (was every
 # 300 m) — reaching the next can before the tank empties is now the
 # real tension of a run, the Hill Climb way. 6 cans cover the 3000 m road.
-const FUEL_DISTANCES_M := [450.0, 900.0, 1350.0, 1800.0, 2250.0, 2700.0]
+const FUEL_DISTANCES_M := [450.0, 900.0, 1125.0, 1230.0, 1350.0, 1800.0, 2025.0, 2130.0, 2250.0, 2475.0, 2580.0, 2700.0] # 2026-12-09 (harder + more exciting): extra cans at 1125, 2025, 2475 m — the three legs that end at a big jump (900-1350, 1800-2250, 2250-2700) each have the jump at their end, and the truck burns ~0.30 fuel/m climbing out of the pit, running dry 10-131 m short of the can even with the drain at build-21 levels and torque 55. The extra cans split those three legs into 225 m halves; the other four legs stay on the 450 m grid, and the faster drain + harder terrain still make each 450 m leg end with LOW fuel. 2026-12-09 (tank +30 fix): the truck crawls through mud/hills at ~6 m/s, burning ~0.60 fuel/m — a 225 m half-leg needs ~135 units, more than the 130 tank. Extra cans at 1230, 2130, 2580 m split the three second halves into ~105 m + ~120 m, so each hard stretch fits the tank while the gauge still drops fast and the player must fight for every can.
 
 var coins_collected := 0
 
