@@ -162,13 +162,13 @@ const KIND_BRIDGE := 10
 # the car leaves the lip at vy ~ -100 px/s and meets the flat pit
 # bottom at ~1.1 s — the flight time is set by the pit depth and
 # the takeoff speed, not the landing slope.
-const BIG_RAMP_H := 75.0 # big-air ramp rise (px) — was 60. A taller ramp gives more upward launch velocity, so the flight lasts longer and a slower air spin (4.5) still completes the full 360. The slow spin is what keeps the truck from flipping on small kickers.
-const BIG_RAMP_LEN := 200.0 # linear ramp length (px) - longer and gentler (16.7 deg) so the leading edge does not launch a fast car early
+const BIG_RAMP_H := 95.0 # big-air ramp rise (px) — steep (25 deg) for flip airtime. A slow truck tips over on it, so the top speed was raised to 15 m/s: the truck now arrives fast enough to launch cleanly instead of tipping. The deep pit (320) keeps the airtime long for the flip.
+const BIG_RAMP_LEN := 200.0 # linear ramp length (px)
 const BIG_CREST_LEN := 0.0 # NO flat crest - the ramp runs straight to the lip: a 60 px crest let the car level out and killed its upward launch velocity, and the car left the lip pitched nose-down. With no crest the car leaves the ramp pitched nose-up (~22 deg) with its vy intact, which is the flip launch.
 const BIG_CORNER_LEN := 20.0 # rounded lip corner (px)
 const BIG_CORNER_D := 12.0 # corner drop (px)
 const BIG_CLIFF_LEN := 40.0 # near-vertical cliff length (px)
-const BIG_CLIFF_D := 240.0 # cliff drop (px) - was 180. A deeper pit (pit bottom ~192 px below the approach level) makes the flight last ~1.4 s instead of ~1.1 s, so the slower air spin (4.5) still completes a full 360 flip. The slow spin is what stops the truck flipping on small kickers.
+const BIG_CLIFF_D := 320.0 # cliff drop (px) - was 240 (build-17). Deeper pit (pit bottom ~237 px below the approach level) lengthens the fall, restoring the ~1.4 s flight that gravity 15 shortened.
 const BIG_LAND_LEN := 300.0 # flat pit bottom (px) - shorter, so the rise-back can be longer
 const BIG_BACK_LEN := 450.0 # rise back to the baseline (px, ~16 deg) - longer, so the deeper pit climbs back gently
 
@@ -198,6 +198,23 @@ static func _obstacle_size(k: int) -> float:
 # by hash: kicker 20%, pothole 30%, mud/water 20%, bump/deep-pothole
 # 30%. Dirt envs get mud, asphalt envs get water + speed bumps.
 static func _feature_kind(k: int) -> int:
+	# 2026-12-09 (reasonable difficulty) — BIG JUMP restored: one
+	# dedicated flip launch every 24 slots (k % 24 == 11, first at
+	# k=11, centre ~9980 px / ~333 m), with flat runway slots before
+	# it (k % 24 == 8, 9, 10 — three slots, ~78 m, so the truck can
+	# build speed; two were not enough, the truck arrived at ~27 km/h
+	# and the steep ramp tipped it over backward) and a flat exit
+	# after it (k % 24 == 12), so the truck can settle, build speed,
+	# launch cleanly and land safely. This is the build-17 flip jump
+	# (ramp 85 px, cliff 320 px, flat pit ~1.4 s of air) — without it
+	# there is no long-airtime launch, and no air spin can complete
+	# a 360 on a regular kicker's short hop. The runway slots are
+	# flat so a normal feature never launches the truck off the
+	# jump's tail.
+	if k % 24 == 11:
+		return KIND_BIGJUMP
+	if k % 24 == 8 or k % 24 == 9 or k % 24 == 10 or k % 24 == 12:
+		return KIND_FLAT
 	match k % 12:
 		0: return KIND_BUMP
 		1, 8: return KIND_MUD if _is_dirt_road() else KIND_WATER
@@ -212,7 +229,13 @@ static func _center(k: int) -> float:
 	return FEAT_FIRST_X + float(k) * FEAT_SPACING + (_feat_hash(k * 7 + 3) - 0.5) * 100.0
 
 static func _difficulty(k: int) -> float:
-	return 0.75 + 0.25 * clampf(float(k) / 100.0, 0.0, 1.0)
+	# 2026-12-09 (reasonable difficulty): stronger ramp — the start is
+	# gentle (0.70) and it gets clearly harder after ~1500 m (k~56),
+	# up to 1.05 at k>=100 (~2600 m). Was 0.75 -> 1.00 (build-20);
+	# 1.10 was tried first but the finish test went flaky (one run
+	# stalled at 2845 m in 300 s — the late obstacles were too deep
+	# for the 12 m/s top speed), so the cap is 1.05 for a safe margin.
+	return 0.70 + 0.35 * clampf(float(k) / 100.0, 0.0, 1.0)
 
 static func _half(k: int) -> float:
 	return 285.0 + 45.0 * _feat_hash(k * 19 + 11)
@@ -229,16 +252,62 @@ static func surface_at(x: float) -> int:
 			KIND_ROCK, KIND_BRIDGE, KIND_BUMP, KIND_POTHOLE: return SURF_ROCK
 	return SURF_NORMAL
 
+# Big-air jump shape (restored from build-17, 2026-12-09): a linear
+# ramp up to the lip, a rounded corner, a near-vertical cliff into a
+# long flat pit, then a gentle rise back to the baseline. The pit
+# bottom sits ~192 px below the approach level, so the flight lasts
+# ~1.4 s — long enough for a full 360 flip at a moderate air spin.
+# t is the distance past the jump centre (the lip is at t=0).
+static func _big_jump_at(x: float, k: int) -> float:
+	var c: float = _center(k)
+	var t: float = x - c
+	var scale: float = clampf((c - 600.0) / 800.0, 0.85, 1.0)
+	var bh: float = BIG_RAMP_H * scale
+	var bcorner: float = BIG_CORNER_D * scale
+	var bcliff: float = BIG_CLIFF_D * scale
+	var bpit: float = -bh + bcorner + bcliff # pit bottom (px below the approach level)
+	if t < -BIG_RAMP_LEN - BIG_CREST_LEN:
+		return 0.0
+	elif t < -BIG_CREST_LEN:
+		# Linear ramp up: the chassis tracks it and leaves the lip
+		# with real upward velocity, pitched nose-up (~22 deg).
+		var bu: float = (t + BIG_RAMP_LEN + BIG_CREST_LEN) / BIG_RAMP_LEN
+		return -bh * bu
+	elif t < 0.0:
+		return -bh # flat crest (BIG_CREST_LEN is 0 — no crest)
+	elif t < BIG_CORNER_LEN:
+		var bv: float = t / BIG_CORNER_LEN
+		return -bh + bcorner * bv
+	elif t < BIG_CORNER_LEN + BIG_CLIFF_LEN:
+		var bv2: float = (t - BIG_CORNER_LEN) / BIG_CLIFF_LEN
+		return -bh + bcorner + bcliff * bv2
+	elif t < BIG_CORNER_LEN + BIG_CLIFF_LEN + BIG_LAND_LEN:
+		return bpit # flat pit bottom — the flight lasts ~1.4 s
+	elif t < BIG_CORNER_LEN + BIG_CLIFF_LEN + BIG_LAND_LEN + BIG_BACK_LEN:
+		# Rise back to the baseline (~16 deg).
+		var bw: float = (t - BIG_CORNER_LEN - BIG_CLIFF_LEN - BIG_LAND_LEN) / BIG_BACK_LEN
+		return bpit * (1.0 - bw)
+	else:
+		return 0.0
+
 static func _feature_at(x: float) -> float:
 	var idx: int = int(round((x - FEAT_FIRST_X) / FEAT_SPACING))
 	var result := 0.0
 	for k in range(maxi(0, idx - 1), idx + 2):
+		# Big jump: its own ramp/cliff/pit shape (not an envelope
+		# bump). Runway/exit slots are flat and contribute nothing.
+		var fkind: int = _feature_kind(k)
+		if fkind == KIND_BIGJUMP:
+			result += _big_jump_at(x, k)
+			continue
+		if fkind == KIND_FLAT:
+			continue
 		var u: float = (x - _center(k)) / _half(k)
 		if absf(u) >= 1.0:
 			continue
 		var envelope: float = (1.0 + cos(PI * u)) * 0.5
 		var d: float = _difficulty(k) * (0.85 + 0.30 * _feat_hash(k * 13 + 2))
-		match _feature_kind(k):
+		match fkind:
 			KIND_MUD: result += 38.0 * d * envelope
 			KIND_WATER: result += 20.0 * d * envelope
 			KIND_POTHOLE: result += 120.0 * d * envelope
@@ -260,6 +329,7 @@ static func is_big_jump(x: float) -> bool:
 func _ready() -> void:
 	_build_terrain()
 	_build_surface_patches()
+	_build_warning_signs()
 	_build_background()
 	_build_finish_line()
 
@@ -295,6 +365,58 @@ func _build_surface_patches() -> void:
 		else:
 			patch.color = Color("77716b")
 		add_child(patch)
+
+# 2026-12-09 (reasonable difficulty) — DANGER WARNING SIGNS: a small
+# yellow triangle on a pole, planted on the road ~650 px (~22 m) before
+# every big HILL, so the player SEES the drop coming and tenses up
+# before it — anticipation instead of a blind launch. Purely visual
+# (no collision, no physics change); the terrain draws behind the truck,
+# so the truck passes in front of the sign like a roadside marker.
+func _build_warning_signs() -> void:
+	var max_k: int = int((X_END - FEAT_FIRST_X) / FEAT_SPACING)
+	for k in range(max_k + 1):
+		if _feature_kind(k) != KIND_HILL:
+			continue
+		var sx: float = _center(k) - 650.0
+		var sy: float = ground_y(sx) - 2.0
+		var sign := Node2D.new()
+		sign.position = Vector2(sx, sy)
+		add_child(sign)
+		# Pole.
+		var pole := Polygon2D.new()
+		pole.polygon = PackedVector2Array([
+			Vector2(-2.5, -42.0), Vector2(2.5, -42.0),
+			Vector2(2.5, 0.0), Vector2(-2.5, 0.0)])
+		pole.color = Color(0.25, 0.25, 0.25)
+		sign.add_child(pole)
+		# Yellow triangle with a dark border (border = larger dark
+		# triangle behind the yellow one).
+		var border := Polygon2D.new()
+		border.polygon = PackedVector2Array([
+			Vector2(0.0, -78.0), Vector2(24.0, -38.0), Vector2(-24.0, -38.0)])
+		border.color = Color(0.15, 0.15, 0.15)
+		sign.add_child(border)
+		var tri := Polygon2D.new()
+		tri.polygon = PackedVector2Array([
+			Vector2(0.0, -74.0), Vector2(20.0, -40.0), Vector2(-20.0, -40.0)])
+		tri.color = Color(0.98, 0.80, 0.10)
+		sign.add_child(tri)
+		# Exclamation mark inside the triangle.
+		var mark := Polygon2D.new()
+		mark.polygon = PackedVector2Array([
+			Vector2(-2.5, -68.0), Vector2(2.5, -68.0),
+			Vector2(1.5, -52.0), Vector2(-1.5, -52.0)])
+		mark.color = Color(0.15, 0.15, 0.15)
+		sign.add_child(mark)
+		var dot := Polygon2D.new()
+		var dpts := PackedVector2Array()
+		for i in range(12):
+			var a: float = TAU * float(i) / 12.0
+			dpts.append(Vector2(cos(a), sin(a)) * 2.5)
+		dot.polygon = dpts
+		dot.position = Vector2(0.0, -46.0)
+		dot.color = Color(0.15, 0.15, 0.15)
+		sign.add_child(dot)
 
 # FIXES2 — finish line at FINISH_X_PX (3000 m): a checkered strip on
 # the road surface, a tall pole with a checkered flag, and a

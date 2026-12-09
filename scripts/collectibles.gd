@@ -27,7 +27,10 @@ const COIN_SPACING := 1500.0 # px between coin groups (~50 m)
 # coin of the 9-coin arc sits 95+72=167 px above the crest ground, i.e.
 # 61 px above the truck centre — inside the 75 px pickup radius even
 # when the truck stays grounded over the crest.
-const FUEL_DISTANCES_M := [250.0, 550.0, 850.0, 1150.0, 1450.0, 1750.0, 2050.0, 2350.0, 2650.0, 2850.0]
+# 2026-12-09 (reasonable difficulty): fuel cans every 450 m (was every
+# 300 m) — reaching the next can before the tank empties is now the
+# real tension of a run, the Hill Climb way. 6 cans cover the 3000 m road.
+const FUEL_DISTANCES_M := [450.0, 900.0, 1350.0, 1800.0, 2250.0, 2700.0]
 
 var coins_collected := 0
 
@@ -82,6 +85,33 @@ func _build() -> void:
 				_add_coin(Vector2(px, TerrainGenerator.ground_y(px) - 70.0))
 		group_x += COIN_SPACING
 		k += 1
+	# 2026-12-09 (reasonable difficulty) — RISK COINS: high arcs over
+	# HILL crests, every 15th feature slot. The middle coin sits ~200 px
+	# above the crest (normal crest arcs peak at ~167 px), so the truck
+	# must catch real air off the hill to grab it. A skilled player
+	# earns more; a cautious one can skip them — pure bonus, the road
+	# still pays on its own.
+	var max_k: int = int((TerrainGenerator.X_END - TerrainGenerator.FEAT_FIRST_X) / TerrainGenerator.FEAT_SPACING)
+	# Step 12 from 3: every one of these slots is a HILL (k % 12 == 3),
+	# so ~10 clusters across the road instead of the 2 that a step of
+	# 15 happened to land on. None is a big-jump/runway slot (9-12 mod 24).
+	for rk in range(3, max_k + 1, 12):
+		if TerrainGenerator._feature_kind(rk) != TerrainGenerator.KIND_HILL:
+			continue
+		var rcx: float = TerrainGenerator._center(rk)
+		var rcrest_x := rcx
+		var rcrest_y := TerrainGenerator.ground_y(rcx)
+		var rsx: float = rcx - 250.0
+		while rsx <= rcx + 250.0:
+			var rgy: float = TerrainGenerator.ground_y(rsx)
+			if rgy < rcrest_y:
+				rcrest_y = rgy
+				rcrest_x = rsx
+			rsx += 25.0
+		for i in range(5):
+			var rpx: float = rcrest_x + float(i - 2) * 74.0
+			var rpy: float = rcrest_y - 140.0 - float(2 - absi(i - 2)) * 30.0
+			_add_coin(Vector2(rpx, rpy))
 	# Fuel cans at fixed distances along the road.
 	for d in FUEL_DISTANCES_M:
 		var px: float = d / TerrainGenerator.METERS_PER_PX

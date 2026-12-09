@@ -30,9 +30,29 @@ func _process(_delta: float) -> void:
 	if cam == null or _layer == null:
 		return
 	var road_screen: Vector2 = get_viewport().get_canvas_transform() * Vector2(cam.global_position.x, TerrainGenerator.ground_y(cam.global_position.x))
-	_layer.motion_offset.y = road_screen.y - 490.0 + 45.0
+	# 2026-12-09 — building bases measured on a gameplay screenshot:
+	# bases sat at screen y~490 while the terrain road line was at
+	# y~528 (a ~38 px float — the «hanging in the air» look). The strip
+	# road (strip y=490) must sit ~35 px lower so the bases land on the
+	# terrain road line: offset 45 -> 80. The strip then leaves the top
+	# ~35 px of the screen uncovered; the clear colour (set in _ready
+	# to this env's sky-top colour) fills that band seamlessly.
+	_layer.motion_offset.y = road_screen.y - 490.0 + 80.0
+
+# Sky-top colour per environment (top row of each SVG's sky gradient).
+# Used as the viewport clear colour so the band above the shifted strip
+# blends into the sky instead of showing a dark gap.
+const SKY_TOP := {
+	"khartoum": Color("3575b5"),
+	"omdurman": Color("3f80b8"),
+	"nile": Color("2c82c9"),
+	"desert": Color("d97b38"),
+}
 
 func _ready() -> void:
+	# Fill the band above the shifted strip with this env's sky colour.
+	if SKY_TOP.has(env_id):
+		RenderingServer.set_default_clear_color(SKY_TOP[env_id])
 	var bg := ParallaxBackground.new()
 	add_child(bg)
 	var layer := ParallaxLayer.new()
