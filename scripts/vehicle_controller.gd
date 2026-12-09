@@ -261,7 +261,30 @@ func _solve_wheel(w: RigidBody2D, dt: float) -> void:
 	var inv_ic: float = 1.0 / _chassis_inertia
 
 	# 1) spring-damper along the axis (translation 0 = rest, + = compressed)
-	var s: float = rel.dot(axis_up)
+	# 2026-12-09 (his order): weight-transfer lean — the truck leans
+	# BACK (nose up) on gas and FORWARD (nose down) on brake, like a
+	# real car squatting on launch and diving on braking. Done by
+	# shifting the spring rest point per wheel: a NEGATIVE offset
+	# here REDUCES the upward spring force at that end, so the
+	# chassis drops there (a positive offset would raise it — the
+	# sign was verified backwards once and fixed). Gas: rear -14
+	# (drops, nose up), front +7. Brake: front -12 (drops, nose
+	# down), rear +6. The offset scales with speed (gas lean
+	# strongest at launch, brake lean stronger at speed). This is
+	# a small pitch (a few degrees), NOT the cancelled flip — it
+	# only tilts the truck while grounded and never rotates it in
+	# the air.
+	var _lgas: bool = gas or auto_gas
+	var _lbrake: bool = brake
+	var _lspd: float = absf(chassis.linear_velocity.x)
+	var _loff: float = 0.0
+	if _lgas and not _lbrake:
+		var _launch: float = clampf(1.0 - _lspd / 450.0, 0.35, 1.0)
+		_loff = -24.0 * _launch if w == rear_wheel else 12.0 * _launch
+	elif _lbrake:
+		var _dive: float = clampf(0.4 + _lspd / 450.0, 0.4, 1.0)
+		_loff = 10.0 * _dive if w == rear_wheel else -20.0 * _dive
+	var s: float = rel.dot(axis_up) + _loff
 	var vs: float = rel_vel.dot(axis_up)
 	var omega: float = TAU * T_SUS_HZ / TIME_DILATION
 	var m_eff: float = T_SUS_EFF_KG * _mass_k
@@ -469,25 +492,23 @@ func _physics_process(dt: float) -> void:
 	# (The agent's earlier big-jump-only gating was removed on his
 	# order; it made the truck faster in a straight line but it is not
 	# how Hill Climb works.)
-	# 2026-12-09 (reasonable difficulty) — the flip returns as a SKILL
-	# move, not an accident. Target spin 5.0 with gain 6.0: the
-	# restored big jump gives ~1.4 s of air, so a full 360 completes
-	# when the player holds gas in the air — but a small kicker's
-	# short hop only tilts the truck a little, and with gas off in
-	# the air (modulated driving) no spin applies at all. (4.5 was
-	# tried first: it under-rotated to 160 deg because hard
-	# challenge 2 had removed the big jump, leaving only short
-	# kicker hops; spin alone could not fix that — 5.5 gave 260 deg
-	# and 6.5 gave 202 deg, both roof landings on random kickers.
-	# The dedicated big jump is what makes the flip reliable.)
-	# Stunt rewards (30 coins per full turn, settled only on an
-	# upright wheel landing) pay for it.
+	# 2026-12-09 (his order «الغيي القلدة»): the flip is CANCELLED.
+	# Target spin is 0.0: the pedals no longer rotate the truck in
+	# the air, and the torque below DAMPENS any launch rotation back
+	# to level, so the truck flies flat and lands on its wheels
+	# instead of flipping. The big jump is still a jump (airtime +
+	# landing), just not a flip. Stunt rewards for full turns are
+	# unearnable now — they pay only on a completed flip, which
+	# cannot happen. Do not re-enable the spin without his explicit
+	# order. (The flip returned as a skill move in build-21/22 at
+	# spin 5.5-6.5, but his phone verdict on build-22 was that the
+	# car flies/flips too easily again, so it is off.)
 	if airborne and chassis.get_contact_count() == 0:
 		_air_time += dt
 		var direction: float = float(want_brake) - float(want_gas)
 		_air_input = move_toward(_air_input, direction, 12.0 * dt)
 		var agility: float = clampf(cfg.AIR_CONTROL_TORQUE / REF_AIR_TORQUE / _mass_k, 0.80, 1.20)
-		var target_spin: float = _air_input * 5.5 * agility
+		var target_spin: float = _air_input * 0.0 * agility
 		var acceleration: float = clampf((target_spin - chassis.angular_velocity) * 8.0, -20.0, 20.0)
 		# No forced flip or automatic upright snap; release gently damps spin.
 		if direction == 0.0 and absf(_air_input) < 0.01:

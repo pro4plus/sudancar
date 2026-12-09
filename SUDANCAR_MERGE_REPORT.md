@@ -723,3 +723,37 @@ unacceptable («ما معقول ٤ ساعات») and the build is shipped
 for his phone verdict — he is the real player, and his verdict
 is the acceptance test. If he gets stuck at a pit, that is the
 next fix, with his exact spot.
+
+## Build-22 phone verdict + flip cancelled + weight-transfer lean (2026-12-09, build-23)
+
+- Build-22 phone verdict: «الغيي القلدة السيارة رجعت تطير
+  تاااااااني» — cancel the flip, the car is flying again.
+  The flip is CANCELLED: air spin 5.5 → 0.0 in
+  `vehicle_controller.gd`. The pedals no longer rotate the
+  truck in the air; the torque now DAMPENS any launch rotation
+  back to level. Verified: autotest max_air_rot 5-10 deg,
+  flips=0; flip test MEASURED rot=5 deg (need 360 deg) — the
+  truck flies 1.52 s off the big jump but stays flat. The big
+  jump is still a jump (airtime + landing), just not a flip.
+  Stunt rewards for full turns are unearnable now. Do not
+  re-enable the spin without his explicit order.
+- NEW: weight-transfer lean (his order): the truck leans BACK
+  (nose up) on gas and FORWARD (nose down) on brake, like a
+  real car squatting on launch and diving on braking. Done in
+  `_solve_wheel` by shifting the spring rest point per wheel:
+  gas drops the rear (offset -24, front +12), brake drops the
+  front (offset -20, rear +10), scaled by speed (gas lean
+  strongest at launch, brake lean stronger at speed). A pitch
+  of a few degrees, NOT the cancelled flip — it only tilts the
+  truck while grounded and never rotates it in the air. (First
+  tried as a pitch-assist offset — the suspension held the
+  truck level, rotation stayed ~0 deg. The spring-offset
+  version shows a visible lean: autotest rot -3.0 deg on gas
+  at launch, -2.4 to -3.1 deg at cruise. The offset sign was
+  verified backwards once and fixed: a NEGATIVE offset drops
+  that end.) Brake lean is symmetric in code but untested in
+  the sandbox (autotest never brakes) — his phone test is the
+  check.
+- Finish test (build-23 config): PASS 3000.1 m / 875 (real tank,
+  smart driver, flip boost off in test). The game is finishable
+  with the flip cancelled and the lean added.
