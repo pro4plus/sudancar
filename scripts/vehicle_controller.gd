@@ -156,7 +156,7 @@ func _build() -> void:
 	chassis.linear_damp_mode = RigidBody2D.DAMP_MODE_REPLACE
 	chassis.linear_damp = 0.04
 	chassis.center_of_mass_mode = RigidBody2D.CENTER_OF_MASS_MODE_CUSTOM
-	chassis.center_of_mass = cfg.CENTER_OF_MASS + Vector2(0, 12)
+	chassis.center_of_mass = cfg.CENTER_OF_MASS + Vector2(0, 22)
 	chassis.inertia = _chassis_inertia
 	chassis.linear_damp_mode = RigidBody2D.DAMP_MODE_REPLACE
 	chassis.linear_damp = 0.0
@@ -371,6 +371,22 @@ func _physics_process(dt: float) -> void:
 	# complete the 360 (0.30 left it 8 deg short at 352 deg).
 	# In the air the reaction stays 0.0 (manual pitch owns it).
 	var reaction: float = 0.0 if airborne else 0.45
+	# 2026-12-09 — mud / water surfaces (his order). Mud (dirt roads):
+	# heavy drag + weak engine, so the truck struggles to climb out.
+	# Water (asphalt): the tyres slip, so the drive torque drops and
+	# the truck slides instead of gripping. Only on the ground.
+	if not airborne:
+		var surface: int = TerrainGenerator.surface_at(chassis.global_position.x)
+		if surface == TerrainGenerator.SURF_MUD:
+			tr *= 0.45
+			tf *= 0.45
+			# Drag: a force opposing the chassis velocity, so the
+			# truck slows in the mud even with the gas held.
+			var drag: Vector2 = -chassis.linear_velocity * chassis.mass * 0.9 * dt
+			chassis.apply_central_impulse(drag)
+		elif surface == TerrainGenerator.SURF_WATER:
+			tr *= 0.55
+			tf *= 0.55
 	_motor(rear_wheel, _mot, tr, dt, reaction)
 	_motor(front_wheel, 0.0, tf, dt, reaction)
 
@@ -393,7 +409,7 @@ func _physics_process(dt: float) -> void:
 		var direction: float = float(want_brake) - float(want_gas)
 		_air_input = move_toward(_air_input, direction, 12.0 * dt)
 		var agility: float = clampf(cfg.AIR_CONTROL_TORQUE / REF_AIR_TORQUE / _mass_k, 0.80, 1.20)
-		var target_spin: float = _air_input * 4.5 * agility
+		var target_spin: float = _air_input * 5.0 * agility
 		var acceleration: float = clampf((target_spin - chassis.angular_velocity) * 4.0, -12.0, 12.0)
 		# No forced flip or automatic upright snap; release gently damps spin.
 		if direction == 0.0 and absf(_air_input) < 0.01:

@@ -475,3 +475,32 @@ original 40; the difficulty comes from frequency + potholes,
 not taller kickers. Validation so far: flip PASS 393 deg;
 autotest 102.7 m / 21 (down from 150.6 m — the denser track
 costs straight-line distance); finish test running.
+
+## 2026-12-09 — HCR study + stability + mud/water/bumps (build-16)
+
+His report (phone, build-15, screenshot): wheels still lift, the
+car spends most of the time flying/flipping — «ابحث عن hill climb
+وادرس كيف اللعب»; the environment has empty space; fuel does not
+run out fast enough; add mud in dirt roads (hard to get out of)
++ potholes; on asphalt add speed bumps + slippery water; make
+obstacles and heights harder.
+HCR study (web, 2026-12-09): in Hill Climb the jeep stays on the
+ground most of the time and only gets air over sharp crests at
+speed; the skill is feathering the throttle, and weight transfer
+(not a strong ground torque) lifts the nose. Fuel is a real
+constraint (jeep ~0.8 L/km flat, ~2.4 L/km uphill); downforce and
+a low centre of gravity keep it planted.
+Changes: COM offset +12 -> +22 (lower centre of gravity);
+kicker rate 40% -> 25% (fewer launches — the truck stays
+grounded; hard obstacles are now potholes/mud/water/hills, not
+jump ramps); air spin 4.5 -> 5.0 (keeps the big flip at 377 deg
+with the lower COM); fuel drain ~2x (base 0.9->1.6, gas
+1.3->2.4, climb 0.4->0.8); new features — mud (dirt envs,
+18 px dip + drag + 0.45x torque), water (asphalt, flat +
+0.55x torque, slippery), speed bumps (asphalt, 22 px hump);
+surface_at(x) exposes the surface to the controller; mud/water
+patches drawn on the road (dark brown / blue); hill amplitudes
+260/300 -> 310/350 (steeper climbs); cloud layer (28 puffs,
+parallax 0.25) fills the empty sky.
+Validation: flip PASS 377 deg; autotest 103.2 m / 21, fuel 65%;
+finish PASS 3000.5 m / 887.

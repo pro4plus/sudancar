@@ -51,3 +51,32 @@ func _ready() -> void:
 		# terrain baseline.
 		spr.position = Vector2(i * CHUNK_W + CHUNK_W * 0.5, STRIP_H * 0.5)
 		layer.add_child(spr)
+	# 2026-12-09 — the SVG sky is mostly empty gradient, so the
+	# screen showed a big blank blue band above the road (his
+	# «البيئة جاية فيها فراغ»). A slow cloud layer in front of the
+	# strip fills the sky: soft white cloud puffs scattered across
+	# the upper half, drifting slower than the strip (parallax
+	# 0.25), so the sky never looks empty.
+	var cloud_layer := ParallaxLayer.new()
+	cloud_layer.motion_scale = Vector2(0.25, 0.0)
+	cloud_layer.motion_mirroring = Vector2(STRIP_W, 0.0)
+	bg.add_child(cloud_layer)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 12345
+	for ci in range(28):
+		var cx: float = rng.randf_range(0.0, STRIP_W)
+		var cy: float = rng.randf_range(40.0, 300.0)
+		var cw: float = rng.randf_range(120.0, 320.0)
+		var ch: float = cw * rng.randf_range(0.28, 0.42)
+		var cloud := Polygon2D.new()
+		var pts := PackedVector2Array()
+		var n: int = 20
+		for pi in range(n):
+			var a: float = TAU * float(pi) / float(n)
+			# Lumpy cloud: radius varies with a low-frequency wobble.
+			var r: float = 1.0 + 0.18 * sin(a * 3.0 + float(ci))
+			pts.append(Vector2(cos(a) * cw * 0.5 * r, sin(a) * ch * 0.5 * r))
+		cloud.polygon = pts
+		cloud.position = Vector2(cx, cy)
+		cloud.color = Color(1.0, 1.0, 1.0, 0.85)
+		cloud_layer.add_child(cloud)

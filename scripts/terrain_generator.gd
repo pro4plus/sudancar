@@ -60,8 +60,8 @@ static func ground_y(x: float) -> float:
 	var growth: float = 0.25 + 0.75 * clampf((x - 600.0) / 40000.0, 0.0, 1.0)
 	var y: float = 55.0 * sin(x * 0.0021) \
 		+ 140.0 * sin(x * 0.00083 + 1.3) \
-		+ 260.0 * sin(x * 0.00031 + 4.0) \
-		+ 300.0 * sin(x * 0.00021 + 2.0)
+		+ 310.0 * sin(x * 0.00031 + 4.0) \
+		+ 350.0 * sin(x * 0.00021 + 2.0)
 	y *= growth
 	y += 16.0 * sin(x * 0.011 + 0.7) * growth
 	# FIXES2: bigger rolling hills at the ~50 m scale (HCR feel) — a
@@ -116,6 +116,31 @@ const RAMP_LAND_LEN := 250.0 # landing downslope length (px, 10 deg)
 const RAMP_BACK_LEN := 500.0 # rise back to baseline (px, ~17 deg)
 const FEAT_POTHOLE_D := 35.0 # pothole depth (px) — was 25 (his «خلها صعبة»: deeper potholes)
 
+# 2026-12-09 — mud / water / speed bumps (his order: mud in the dirt
+# roads so the truck struggles to get out, potholes, speed bumps and
+# slippery water on the asphalt, harder obstacles and steeper hills).
+# Mud and water are SURFACE effects, not just height: the vehicle
+# controller asks surface_at(x) and applies drag (mud) or low grip
+# (water). The height shape is a shallow dip (mud) or flat (water).
+const MUD_D := 18.0 # mud dip depth (px) — shallow, the truck sinks in
+const MUD_HALF_LEN := 200.0 # mud patch half-length (px) — 400 px wide
+const WATER_HALF_LEN := 175.0 # water puddle half-length (px) — 350 px wide, flat
+const BUMP_H := 22.0 # speed bump height (px) — low hump, jolts but does not launch
+const BUMP_HALF_LEN := 80.0 # speed bump half-length (px) — 160 px wide
+# Feature kinds (returned by _feature_kind). Dirt envs (omdurman,
+# desert) get mud; asphalt envs (khartoum, nile) get water + bumps.
+const KIND_FLAT := 0
+const KIND_KICKER := 1
+const KIND_POTHOLE := 2
+const KIND_MUD := 3
+const KIND_WATER := 4
+const KIND_BUMP := 5
+const KIND_BIGJUMP := 6
+# Surface types (returned by surface_at).
+const SURF_NORMAL := 0
+const SURF_MUD := 1
+const SURF_WATER := 2
+
 # FIXES6 — BIG-AIR JUMP (flip jump). Every 6th feature (k % 6 == 5,
 # first at k=5, centre ~8900 px / ~297 m) is a bigger ramp with a long
 # FLAT pit bottom, built for a full 360 deg flip: the ground stays
@@ -144,6 +169,53 @@ const BIG_BACK_LEN := 450.0 # rise back to the baseline (px, ~16 deg) - longer, 
 static func _feat_hash(n: int) -> float:
 	var v: float = sin(float(n) * 12.9898 + 78.233) * 43758.5453
 	return v - floor(v)
+
+# 2026-12-09 — which feature kind lives in slot k. The big jump
+# (k % 6 == 5) and the runway slots (k % 6 == 0, 3, 4) are fixed.
+# Slot k % 6 == 2 is never a kicker (FIXES6: a kicker there launches
+# the truck into its pit right before the runway). Other slots pick
+# by hash: kicker 20%, pothole 30%, mud/water 20%, bump/deep-pothole
+# 30%. Dirt envs get mud, asphalt envs get water + speed bumps.
+static func _feature_kind(k: int) -> int:
+	if k % 6 == 5:
+		return KIND_BIGJUMP
+	if k > 0 and (k % 6 == 0 or k % 6 == 3 or k % 6 == 4):
+		return KIND_FLAT
+	if k < 2:
+		return KIND_KICKER
+	if k % 6 == 2:
+		return KIND_POTHOLE
+	var h: float = _feat_hash(k * 13 + 1)
+	var dirt: bool = environment_id == "omdurman" or environment_id == "desert"
+	if h < 0.20:
+		return KIND_KICKER
+	if h < 0.50:
+		return KIND_POTHOLE
+	if h < 0.70:
+		return KIND_MUD if dirt else KIND_WATER
+	if dirt:
+		return KIND_POTHOLE
+	return KIND_BUMP
+
+# 2026-12-09 — surface at x: SURF_MUD / SURF_WATER / SURF_NORMAL.
+# The vehicle controller calls this every physics frame with the
+# chassis x and applies drag (mud) or low grip (water).
+static func surface_at(x: float) -> int:
+	if x < FEAT_FIRST_X - 260.0:
+		return SURF_NORMAL
+	var idx: int = int((x - FEAT_FIRST_X) / FEAT_SPACING)
+	for k in [idx - 1, idx, idx + 1]:
+		if k < 0:
+			continue
+		var kind: int = _feature_kind(k)
+		if kind != KIND_MUD and kind != KIND_WATER:
+			continue
+		var c: float = FEAT_FIRST_X + float(k) * FEAT_SPACING \
+			+ (_feat_hash(k * 7 + 3) - 0.5) * 500.0
+		var half: float = MUD_HALF_LEN if kind == KIND_MUD else WATER_HALF_LEN
+		if x >= c - half and x <= c + half:
+			return SURF_MUD if kind == KIND_MUD else SURF_WATER
+	return SURF_NORMAL
 
 static func _feature_at(x: float) -> float:
 	if x < FEAT_FIRST_X - 260.0:
@@ -209,24 +281,39 @@ static func _feature_at(x: float) -> float:
 				return bpit * (1.0 - bw)
 			else:
 				return 0.0
-		# The first two features are always kickers, so an 8 s run
-		# (which reaches ~100 m) already crosses two launch crests;
-		# after that the kind is a hash coin-flip (35% kicker).
-		# FIXES5: was 60% kicker — with the 145 px cliff ramp every
-		# kicker costs speed (the car falls into the pit and climbs
-		# out), so 60% made the 3000 m finish unreachable in the
-		# 300 s test (2941.9 m). At 35% the car still jumps often
-		# (a kicker every ~140 m) but keeps enough speed to finish.
-		# FIXES6: the feature two slots before a big jump (k=2, 8, 14...)
-		# is NEVER a kicker — it is a gentle pothole instead. A kicker
-		# there launches the truck into its pit right before the flat
-		# runway, and the truck porpoises (bounces) all the way to the
-		# big-jump ramp, arrives nose-down and launches weakly (0.55 s,
-		# nose-down 38 deg) instead of the clean 1.8 s flip launch —
-		# the finish test stalled at 600.9 m (the k=11 pit). A pothole
-		# keeps the truck planted so it reaches the ramp settled.
-		var is_kicker: bool = (k < 2 or _feat_hash(k * 13 + 1) < 0.40) and k % 6 != 2
-		if is_kicker:
+		var kind: int = _feature_kind(k)
+		if kind == KIND_WATER:
+			return 0.0 # water is flat — only the surface is slippery
+		if kind == KIND_MUD:
+			# Mud: a wide shallow dip (sine in, sine out). The truck
+			# sinks in and the controller's drag makes it struggle
+			# to climb out — a hard obstacle that never launches it.
+			var md: float = MUD_D * scale
+			if t < -MUD_HALF_LEN:
+				return 0.0
+			if t < 0.0:
+				var mu: float = (t + MUD_HALF_LEN) / MUD_HALF_LEN
+				return md * (1.0 - cos(PI * mu)) * 0.5
+			elif t < MUD_HALF_LEN:
+				var mw: float = t / MUD_HALF_LEN
+				return md * (1.0 + cos(PI * mw)) * 0.5
+			else:
+				return 0.0
+		if kind == KIND_BUMP:
+			# Speed bump: a low wide hump (sine up, sine down).
+			# It jolts the truck and costs speed, but it is far too
+			# low to launch it into a flip.
+			if t < -BUMP_HALF_LEN:
+				return 0.0
+			if t < 0.0:
+				var bu2: float = (t + BUMP_HALF_LEN) / BUMP_HALF_LEN
+				return -BUMP_H * sin(PI * bu2 * 0.5)
+			elif t < BUMP_HALF_LEN:
+				var bw2: float = t / BUMP_HALF_LEN
+				return -BUMP_H * cos(PI * bw2 * 0.5)
+			else:
+				return 0.0
+		if kind == KIND_KICKER:
 			# FIXES5 ramp v2 (see constants above): linear ramp, short flat
 			# crest, rounded corner, deep near-vertical cliff, landing
 			# downslope, rise back to the baseline. All heights scale
@@ -328,8 +415,37 @@ static func is_big_jump(x: float) -> bool:
 
 func _ready() -> void:
 	_build_terrain()
+	_build_surface_patches()
 	_build_background()
 	_build_finish_line()
+
+# 2026-12-09 — mud patches (dirt) and water puddles (asphalt): a
+# coloured band hugging the road surface at each mud/water feature,
+# so the player can SEE the hazard before driving into it.
+func _build_surface_patches() -> void:
+	var max_k: int = int((X_END - FEAT_FIRST_X) / FEAT_SPACING)
+	for k in range(max_k + 1):
+		var kind: int = _feature_kind(k)
+		if kind != KIND_MUD and kind != KIND_WATER:
+			continue
+		var c: float = FEAT_FIRST_X + float(k) * FEAT_SPACING \
+			+ (_feat_hash(k * 7 + 3) - 0.5) * 500.0
+		var half: float = MUD_HALF_LEN if kind == KIND_MUD else WATER_HALF_LEN
+		var pts := PackedVector2Array()
+		var n: int = 24
+		for i in range(n + 1):
+			var px: float = c - half + 2.0 * half * float(i) / float(n)
+			pts.append(Vector2(px, ground_y(px) - 2.0))
+		for i in range(n, -1, -1):
+			var px2: float = c - half + 2.0 * half * float(i) / float(n)
+			pts.append(Vector2(px2, ground_y(px2) + 10.0))
+		var patch := Polygon2D.new()
+		patch.polygon = pts
+		if kind == KIND_MUD:
+			patch.color = Color(0.23, 0.14, 0.07, 0.92) # dark wet mud
+		else:
+			patch.color = Color(0.20, 0.45, 0.75, 0.75) # blue water puddle
+		add_child(patch)
 
 # FIXES2 — finish line at FINISH_X_PX (3000 m): a checkered strip on
 # the road surface, a tall pole with a checkered flag, and a
