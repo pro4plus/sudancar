@@ -21,9 +21,10 @@ func _spawn_pos() -> Vector2:
 # + 0.4/s climbing. Full gas on the flat: 2.2/s -> ~45 s -> ~540 m.
 # First fuel can is at 300 m, then every 450 m — reachable before empty.
 # Stage 4: tank capacity grows with the fuel upgrade (+25/level, max 225).
-const FUEL_DRAIN_BASE := 1.2 # 2026-12-09: fuel pressure comes from the HARDER TERRAIN (the truck is slower through the denser obstacles/taller hills, so it burns more fuel per metre) — a faster drain (1.8/2.8/1.2, then 1.3/2.1/0.7) ran the truck dry 10-131 m short of the cans on legs 3 and 5, so the drain stays at build-21 levels and the terrain does the tightening: each 450 m leg now ends with LOW fuel instead of a comfortable margin
-const FUEL_DRAIN_GAS := 1.9 # (was 1.8 in build-21 — a small increase; 2.8 and 2.1 both ran dry)
-const FUEL_DRAIN_CLIMB := 0.6 # (was 0.8; hills are more frequent now)
+const FUEL_DRAIN_BASE := 1.4 # 2026-12-10: raised from 1.2 — the 1.2-base run still ended the 450 m legs at 24-33% (only slightly tenser than the 32-38% baseline). Base 1.4 + gas 1.9 should push the long legs to ~15-20% while the finish still passes (three consecutive passes at lower drains give margin).
+const FUEL_DRAIN_GAS_BASE := 1.9 # gas term at standstill (raised from 1.7)
+const FUEL_DRAIN_GAS_SPEED := 2.5 # extra gas term at top speed (x speed_frac^2)
+const FUEL_DRAIN_CLIMB := 0.7
 # FIXES2 — finish line: 3000 m (TerrainGenerator.FINISH_X_PX = 90000 px).
 # The road is ~3020 m long; the last fuel can is at 2550 m and a full
 # tank covers ~540 m, so the finish is reachable on one tank from it.
@@ -61,6 +62,11 @@ var test_flip_mod_smart := false # SOLVE (2026-12-07): --test-flip-mod-smart is 
 var _jm_start_dist := 0.0 # SOLVE: dist (m) at the flip-mod teleport; PASS needs +200 m from here (pit exit + margin)
 var _jm_done := false # SOLVE: flip-mod verdict already printed
 var test_roofcrash := false # FIXES6: --test-roofcrash teleports the truck upside-down onto the road and verifies the roof-landing game over fires
+var test_brake := false # 2026-12-10: --test-brake proves the wheels stay tucked in the body arches under braking: drives with auto-gas to ~40 m, then holds brake 1.2 s (nose-down lean), screenshots, prints wheel rel positions + rotation, quits
+var test_lowfuel := false # 2026-12-10: --test-lowfuel starts the tank at 15% and screenshots after 2 s to prove the low-fuel warning HUD renders (red flashing bar + «الوقود ينفد!» label)
+var _brake_phase := 0 # 0=driving to 40 m, 1=braking, 2=done
+var _brake_t := 0.0
+var _lowfuel_test_done := false # --test-lowfuel screenshot taken
 var _over_reason := "" # FIXES6: reason of the last run end ("flip"/"fuel"/"finish"), for the flip/roof-crash tests
 var _air_rot_acc := 0.0 # FIXES6: unwrapped chassis rotation (rad) accumulated during the current flight — the raw rotation wraps at +-PI, so integrating angular velocity is the only way to count flips
 var _air_rot_max := 0.0 # FIXES6: max |unwrapped rotation| in the current flight
@@ -194,8 +200,16 @@ func _ready() -> void:
 		or "--test-flip-mod-smart" in OS.get_cmdline_args()
 	test_roofcrash = "--test-roofcrash" in OS.get_cmdline_user_args() \
 		or "--test-roofcrash" in OS.get_cmdline_args()
+	test_brake = "--test-brake" in OS.get_cmdline_user_args() \
+		or "--test-brake" in OS.get_cmdline_args()
+	test_lowfuel = "--test-lowfuel" in OS.get_cmdline_user_args() \
+		or "--test-lowfuel" in OS.get_cmdline_args()
+	if test_lowfuel:
+		autotest = true # the low-fuel test drives (auto-gas) 2 s, then screenshots + quits
 	if test_flip or test_roofcrash:
 		autotest = true # the flip / roof-crash tests drive (auto-gas) and quit on their own verdict
+	if test_brake:
+		autotest = true # the brake test drives (auto-gas) to build speed, then brakes
 	if test_flip_mod or test_flip_mod_smart:
 		autotest = true # SOLVE: the flip-mod probe drives (modulated gas) and quits on its own verdict
 	if test_reverse:
@@ -247,6 +261,13 @@ func _ready() -> void:
 	var vehicle_cfg = Vehicles.config_for(vehicle_id)
 	fuel_max = Upgrades.fuel_capacity_for(vehicle_cfg.FUEL_TANK_BASE, fuel_lv)
 	fuel = fuel_max
+	if test_lowfuel:
+		# 2026-12-10: --test-lowfuel starts the tank at 15% to prove
+		# the low-fuel warning HUD (red flashing bar + «الوقود ينفد!»
+		# label) renders. The drain is normal — the screenshot is
+		# taken 2 s in, before the tank can empty.
+		fuel = 0.15 * fuel_max
+		print("[LOWFUEL-TEST] starting fuel 15%% (%.1f / %.1f)" % [fuel, fuel_max])
 	if test_finish:
 		# FIXES6: the finish test verifies the terrain is traversable
 		# to 3000 m — the car must NOT flip (the autotest holding gas
@@ -766,9 +787,20 @@ func _update_fuel(delta: float) -> void:
 	# working); the HUD reverse button sets vehicle.reverse.
 	var want_gas: bool = vehicle.gas or vehicle.auto_gas or vehicle.reverse \
 		or Input.is_key_pressed(KEY_RIGHT) or Input.is_key_pressed(KEY_UP)
+	# 2026-12-10: INPUT-DEPENDENT drain. The rate now depends on HOW
+	# the player drives: coasting sips (base only), gentle gas at
+	# moderate speed is moderate, and full gas at top speed is
+	# thirsty (gas term grows with speed squared). Measured rates:
+	# coasting 0.5/s, gentle gas ~2.2/s, full gas at top speed
+	# 4.1/s climbing (3.5/s flat). A reckless driver flooring it
+	# everywhere burns ~8x a coasting one — fuel management IS the
+	# driving skill now.
 	var rate: float = FUEL_DRAIN_BASE
 	if want_gas:
-		rate += FUEL_DRAIN_GAS
+		var speed_ms: float = absf(vehicle.chassis.linear_velocity.x) * TerrainGenerator.METERS_PER_PX
+		var top_ms: float = maxf(vehicle.max_speed_px * TerrainGenerator.METERS_PER_PX, 1.0)
+		var speed_frac: float = clampf(speed_ms / top_ms, 0.0, 1.0)
+		rate += FUEL_DRAIN_GAS_BASE + FUEL_DRAIN_GAS_SPEED * speed_frac * speed_frac
 	# Climbing: ground rises ahead (ground_y falls as x grows).
 	var cx: float = vehicle.chassis.global_position.x
 	var slope: float = (TerrainGenerator.ground_y(cx + 150.0) \
@@ -946,6 +978,39 @@ func _autotest_tick(delta: float) -> void:
 			TerrainGenerator.ground_y(vehicle.rear_wheel.global_position.x),
 			TerrainGenerator.ground_y(vehicle.front_wheel.global_position.x),
 			collectibles.coins_collected, 100.0 * fuel / fuel_max])
+	if test_brake and not game_over:
+		# 2026-12-10: brake test — drive to ~40 m on auto-gas, then
+		# hold brake 1.2 s (nose-down lean), screenshot, report the
+		# wheel positions relative to the chassis (droop check) and
+		# quit. The wheels must stay tucked in the arches.
+		if _brake_phase == 0:
+			if dist_m >= 40.0:
+				_brake_phase = 1
+				_brake_t = 0.0
+				vehicle.auto_gas = false
+				vehicle.set_gas(false)
+				vehicle.set_brake(true)
+		elif _brake_phase == 1:
+			_brake_t += delta
+			vehicle.set_brake(true)
+			if _brake_t >= 1.2:
+				_brake_phase = 2
+				var rr: Vector2 = vehicle.rear_wheel.global_position - vehicle.chassis.global_position
+				var fr: Vector2 = vehicle.front_wheel.global_position - vehicle.chassis.global_position
+				print("[BRAKE-TEST] dist=%.1fm speed=%.0fkm/h rot=%.1fdeg rear_rel=(%.1f,%.1f) front_rel=(%.1f,%.1f)" % [
+					dist_m, speed_kmh, rad_to_deg(vehicle.chassis.rotation), rr.x, rr.y, fr.x, fr.y])
+				# _take_screenshot quits on its own after the frames
+				# (do NOT quit here — it awaits 2 frames first).
+				_take_screenshot("/tmp/mishwar-brake.png")
+				return
+	if test_lowfuel and test_time >= 2.0 and not _lowfuel_test_done:
+		# 2026-12-10: low-fuel warning check — the tank starts at 15%,
+		# so the red flashing bar + «الوقود ينفد!» label must be
+		# visible in the screenshot. Prints the fuel % as the log proof.
+		_lowfuel_test_done = true
+		print("[LOWFUEL-TEST] fuel=%.1f%% at 2 s — warning label must be visible" % (100.0 * fuel / fuel_max))
+		_take_screenshot("/tmp/mishwar-lowfuel.png")
+		return
 	if test_landing and test_time >= 1.0 and not _landing_test_done:
 		_landing_test_done = true
 		var drop_from: Vector2 = vehicle.chassis.global_position

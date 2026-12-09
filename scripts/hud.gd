@@ -244,6 +244,9 @@ var _coin_pop_timer := 0.0
 var _fuel_icon: Sprite2D
 var _fuel_bg: ColorRect
 var _fuel_fg: ColorRect
+var _fuel_warn_label: Label # 2026-12-10: low-fuel warning («الوقود ينفد!»)
+var _fuel_frac := 1.0 # last fuel fraction, for the flash in _process
+var _fuel_flash_t := 0.0
 var _flip_label: Label
 var _pause_overlay: Control
 var _mute_btn: Button
@@ -367,6 +370,17 @@ func _build() -> void:
 	_lay(_fuel_fg, Control.PRESET_TOP_LEFT, Vector2(52, 14), Vector2(250, 24))
 	_fuel_fg.color = Color(0.95, 0.55, 0.10)
 	add_child(_fuel_fg)
+	# 2026-12-10 — LOW-FUEL WARNING: red flashing label to the RIGHT
+	# of the fuel bar («الوقود ينفد!»), visible below 25% fuel. The
+	# bar itself already turns red below 25%; the label + flash make
+	# the new fuel tension VISIBLE and dramatic. (Placed right of
+	# the bar, not below it — below it overlaps the coin counter.)
+	_fuel_warn_label = _make_label("الوقود ينفد!", 26, _font_bold)
+	_fuel_warn_label.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	_fuel_warn_label.position = Vector2(310, 12)
+	_fuel_warn_label.add_theme_color_override("font_color", Color(1.0, 0.25, 0.15))
+	_fuel_warn_label.visible = false
+	add_child(_fuel_warn_label)
 	# FIXES4: no "%" text next to the bar — "%" is not guaranteed in
 	# Noto Sans Arabic (tofu risk, Stage 6) and the bar reads on its own.
 
@@ -629,6 +643,18 @@ func _build_finish_overlay() -> void:
 
 func _process(delta: float) -> void:
 	_hud_draw_elapsed += delta
+	# 2026-12-10 — LOW-FUEL FLASH: below 25% the red bar and the
+	# warning label pulse (~2 Hz); below 10% they pulse faster
+	# (~5 Hz). Uses a sine on elapsed time so the flash is smooth.
+	if _fuel_frac < 0.25 and _fuel_frac > 0.0:
+		_fuel_flash_t += delta
+		var hz: float = 5.0 if _fuel_frac < 0.10 else 2.0
+		var a: float = 0.45 + 0.55 * (0.5 + 0.5 * sin(TAU * hz * _fuel_flash_t))
+		_fuel_fg.modulate = Color(1.0, 1.0, 1.0, a)
+		_fuel_warn_label.modulate = Color(1.0, 1.0, 1.0, a)
+	elif _fuel_fg.modulate != Color.WHITE:
+		_fuel_fg.modulate = Color.WHITE
+		_fuel_warn_label.modulate = Color.WHITE
 	# Ease the needles toward the latest physics values instead of snapping
 	# on each physics tick; redraw at 60 Hz even on 120 Hz physics.
 	var needle_blend: float = 1.0 - exp(-12.0 * delta)
@@ -663,8 +689,11 @@ func update_hud(distance_m: float, speed_kmh: float, coins: int, fuel_frac: floa
 		_coin_pop_timer = 0.25
 	# Fuel and engine gauges are independent from the coin counter.
 	var f: float = clampf(fuel_frac, 0.0, 1.0)
+	_fuel_frac = f
 	_fuel_fg.size.x = 250.0 * f
 	_fuel_fg.color = Color(0.90, 0.20, 0.15) if f < 0.25 else Color(0.95, 0.55, 0.10)
+	# Low-fuel warning label (flashing handled in _process).
+	_fuel_warn_label.visible = f < 0.25 and f > 0.0
 	_speed_target = clampf(speed_kmh, 0.0, 150.0)
 	_rpm_target = clampf(rpm_frac, 0.0, 1.0)
 	# Progress to the finish line.

@@ -757,3 +757,57 @@ next fix, with his exact spot.
 - Finish test (build-23 config): PASS 3000.1 m / 875 (real tank,
   smart driver, flip boost off in test). The game is finishable
   with the flip cancelled and the lean added.
+
+## Build 24 — fuel tension, oil slicks, airborne cans, wheel fix, washboard, fuel warning, difficulty progression (2026-12-10, NOT YET DELIVERED)
+
+His orders after playing build-23 (2026-12-10 01:22): «الوقود زود صرفيته الان ما يتعدي 20٪ تحصل علبة اخرى مستوي الصعوبة لازلل سهل اضف اشياء جديد للعبة» — then the correction (01:24): «لا اقصد انه تصل وخزانك٪ اقصد يجب ات يكون صرف كويس وليس بطي مثل هذا وجعله حسب تحكم اللاعب في السيارة» — he does NOT want to arrive at 20% tank; he wants consumption properly HIGH (not slow), and DEPENDING on how the player drives: aggressive driving burns fast, careful driving burns slow. Then (01:26): the wheels stick out of the body on gas/brake — «الكفرات مفروض تكون من الدخل وما تطلع خارجها». Then (01:29): «اذا في أشياء أخرى تحب تضيفها انت اضفها» — add my own ideas too.
+
+### 1. Input-dependent fuel drain (scripts/main.gd, _update_fuel)
+Old flat model (build-23): base 1.2, gas 1.9, climb 0.6 — same drain whatever the player does. New model: rate = BASE + (GAS_BASE + GAS_SPEED × speed_frac²) when gassing + CLIMB when climbing, where speed_frac = speed / top_speed. Final values: BASE 1.4, GAS_BASE 1.9, GAS_SPEED 2.5, CLIMB 0.7. (BASE 0.5/1.0/1.2 were tried first — the truck spends much of the run airborne/coasting where only the base applies, so the base had to rise to make the long legs tense; 1.8/2.8/1.2 was NOT retried — it was already proven impossible.)
+
+Measured drain rates (autotest, gas held): 1.50/s stationary, 1.75/s at 11.5 m/s, 2.27/s at 20.3 m/s, 3.04/s at 28.6 m/s. Coasting ≈ 1.4/s, gentle gas ≈ 2.2/s, full gas at top speed ≈ 3.5/s flat / ≈ 4.1/s climbing. Flooring it everywhere burns ~2.5x faster than coasting — the player manages fuel through driving style, as he asked.
+
+Fuel % on arrival at each can (real tank 130, smart finish-test driver):
+
+| can (m) | build-23 baseline | build-24 pass 1 | build-24 pass 2 |
+|---|---|---|---|
+| 450 (ground) | 32.7% | 18.6% | 17.4% |
+| 900 (ground) | 35.4% | 18.4% | 16.6% |
+| 1125 (ground) | 66.8% | 60.7% | 57.2% |
+| ~1325 (AIR) | — | 51.7% | 51.4% |
+| 1350 (ground) | 31.9% | 75.3% | 88.6% |
+| 1800 (ground) | 37.8% | 13.4% | 16.0% |
+| ~1845 (AIR) | — | missed | 91.6% |
+| 2025 (ground) | 60.0% | 30.2% | 68.2% |
+| 2250 (ground) | 78.9% | 50.3% | 48.0% |
+| ~2365 (AIR) | — | 75.5% | 74.4% |
+| 2475 (ground) | 67.3% | 80.5% | 80.5% |
+| 2700 (ground) | 79.3% | 53.8% | 56.1% |
+
+The 450 m legs now end at 13–21% (was 32–38%) — real tension at every can, without the "arrive at 20%" rule. The 1800 m leg hit 8.8% in one run — nearly empty. A missed air can is survivable (ground legs ≤225 m without it, except the 450 m legs and the 300 m final leg).
+
+### 2. Oil slicks (scripts/terrain_generator.gd + vehicle_controller.gd)
+New KIND_SLICK (12) / SURF_SLICK (6). Placed at k%24==0 and k%24==19 — 2 per 24 slots, flat road. Drawn as a near-black oil patch (Color 0.05,0.05,0.10,0.92). On a slick: drive traction ×0.45, brake traction ×0.40 — the truck slides, steering/braking feel loose. No speed cap, no resistance — momentum carries it across, it cannot trap the truck.
+
+### 3. Airborne fuel cans (scripts/collectibles.gd)
+Ground cans 12 → 9 (removed 1230, 2130, 2580). Three cans moved into the air above the big jumps: k=59 (~1325 m), k=83 (~1845 m), k=107 (~2365 m), at FUEL_AIR_HEIGHT 140 px above the crest (was 180 — at 180 the truck had to fly extra high and twice landed badly in the pit, stuck at 1329 m; 140 matches the highest coin arcs, grabbed on the normal jump flight). Pickup radius raised 30 → 50 px: the truck often lands from the big jump right at a can (bouncing, still in the air) and missed it with 30 px — with the higher drain a single missed can killed the run (failed at 1065 m after missing the 900 m can). Verified grabbed in the finish tests (all three in pass 2; the 1845 m can was missed in one run — risk/reward works).
+
+### 4. Wheel droop clamp — wheels stay inside the body (scripts/vehicle_controller.gd, _solve_wheel)
+Diagnosis (his report, verified from code + a sandbox screenshot at 15 m): the lean pitches the chassis while the wheels stay on the ground, so the wheel droops below the body silhouette — travel 0.30 m ≈ 28 px + lean offset up to 24 px. The old droop clamp used `s`, which INCLUDED the lean offset `_loff`, so at full droop + lean the wheel top dropped below the body bottom edge. Fix: the clamp now uses the RAW wheel-to-pivot displacement `rel.dot(axis_up)` instead of `s` — the lean offset no longer extends the droop limit. Pivots, wheel radius, body art, lean offsets, and SUSP_TRAVEL (45 px) are all UNCHANGED. A 28 px droop leaves the wheel top ~15 px inside the arch (pivot 3.5 px above body bottom, radius 39.9 px).
+Verification: launch screenshot (gas, nose-up, rot −5.4°) and brake screenshot (brake, nose-down, rot +4.5–5.5°) — both wheels tucked inside the arches in both. New permanent test mode --test-brake (drives auto-gas to ~40 m, holds brake 1.2 s, screenshots /tmp/mishwar-brake.png, prints wheel rel positions + rotation). Measured under braking: rear_rel (−120.1, 62.9), front_rel (127.7, 57.5) — front compresses, rear droops only ~4 px, both inside the body. Lean still visible: ±5.5° pitch.
+
+### 5. Washboard bumps (scripts/terrain_generator.gd)
+New KIND_WASHBOARD (13): 10 sine cycles across ~600 px (≈60 px wavelength), 12 px amplitude, smooth envelope at the ends. Placed at k%24==13 (1 per 24 slots), plus a second one at k%24==5 in the late game (see §7). Drawn as a dusty strip (Color 0.45,0.38,0.28,0.55). Surface = normal (shape only, no surface effect). Shakes the truck and scrubs speed — a suspension-control test, not a launch (amplitude too small to throw the truck).
+
+### 6. Fuel warning HUD (scripts/hud.gd)
+New label «الوقود ينفد!» (26 px bold red) to the right of the fuel bar, plus the bar flashing red. Shows below 25% fuel, flashes ~2 Hz below 25%, ~5 Hz below 10% (sine on elapsed time, alpha 0.45–1.0). The bar already turned red below 25%. First placed below the bar — overlapped the coin counter, so moved to the right of the bar (x=310, y=12). Verified with new permanent test mode --test-lowfuel (starts the tank at 15%, screenshots /tmp/mishwar-lowfuel.png after 2 s): fuel 9.2% at screenshot, red «الوقود ينفد!» label clearly visible next to the near-empty red bar.
+
+### 7. Difficulty progression (scripts/terrain_generator.gd)
+New _late_mult(x): 1.0 before 1500 m (45000 px), ramping to 1.25 by 3000 m (90000 px). Applied to mud/water/hill amplitudes in _feature_at; mud/water patches widen ×1.3 after 1500 m. Extra late obstacle: k%24==5 is SAND before 1500 m, WASHBOARD after — a second washboard per 24 slots in the late game. The first 1500 m are unchanged (learnable early game). The existing _difficulty ramp (0.70 → 1.05) is unchanged; raising its cap to 1.10 was tried and made the finish flaky.
+
+### Validation (final config)
+- Finish test, real tank 130, smart driver, flip boost off: PASS 3000.1 m / 876, then PASS 3000.2 m / 870 — twice, consecutively. (Two failures during tuning: 1065 m after missing the 900 m can — fixed by the 50 px pickup radius; 1329 m stuck in the k=59 pit after grabbing the 180 px air can — fixed by lowering the air cans to 140 px.)
+- Autotest (final config, after temp reverts): 161.3 m / 37 coins, fuel 73%. AIR-TEST: max_air_rot 7°, flips=0.
+- Flip test: [FLIP-TEST] MEASURED — first big flight: air=1.55 s, rot=8° (need 360°) — flip still cancelled, confirms no accidental flip (expected, NOT a failure).
+- Temp test changes (test_finish_mod fuel_max 130.0, [FUEL-CAN] and [DRAIN] prints, _dbg_rate_t) all REVERTED — test_finish_mod is back to fuel_max 100000.0. Verified by grep: no temp markers remain.
+- NOT changed: flip (spin 0.0), lean offsets, SUSP_TRAVEL 45 px, buildings offset +80, the 9 vehicles, menu/UI, Arabic PNGs, version 1.6 / code 6.

@@ -306,16 +306,28 @@ func _solve_wheel(w: RigidBody2D, dt: float) -> void:
 	chassis.apply_impulse(-axis_x * lam_x, apply_at)
 
 	# 3) travel limits (one-sided impulses along the axis)
+	# 2026-12-10 (his order: wheels must stay INSIDE the body):
+	# the droop limit clamps the RAW wheel-to-pivot displacement
+	# (rel.dot(axis_up)), NOT s — the lean offset (_loff) used to
+	# extend the droop limit by up to 24 px on top of the 28 px
+	# travel, so at full droop + lean the wheel top dropped below
+	# the body bottom edge and the wheel looked detached/hanging
+	# outside the body. Clamping the raw displacement keeps the
+	# wheel top ~15 px inside the arch at all times (pivot is
+	# 3.5 px above the body bottom, wheel radius 39.9 px, so a
+	# 28 px droop leaves the top 15 px inside). The compression
+	# limit still uses s (the spring displacement) as before.
 	var up_lim: float = T_TRAVEL_UP * _pxm
 	var dn_lim: float = T_TRAVEL_DOWN * _pxm
+	var raw_d: float = rel.dot(axis_up)
 	var rcy: float = r.cross(axis_up)
 	var inv_y: float = inv_mw + inv_mc + rcy * rcy * inv_ic
 	if s > up_lim:
 		var lam_u: float = minf(-(vs + T_BAUMGARTE * (s - up_lim) / dt) / inv_y, 0.0)
 		w.apply_central_impulse(axis_up * lam_u)
 		chassis.apply_impulse(-axis_up * lam_u, apply_at)
-	elif s < -dn_lim:
-		var lam_d: float = maxf(-(vs - T_BAUMGARTE * (-dn_lim - s) / dt) / inv_y, 0.0)
+	elif raw_d < -dn_lim:
+		var lam_d: float = maxf(-(vs - T_BAUMGARTE * (-dn_lim - raw_d) / dt) / inv_y, 0.0)
 		w.apply_central_impulse(axis_up * lam_d)
 		chassis.apply_impulse(-axis_up * lam_d, apply_at)
 
@@ -438,6 +450,15 @@ func _physics_process(dt: float) -> void:
 			limit *= 0.70
 			resistance = 1.2
 			if want_gas: tr *= 0.90
+		TerrainGenerator.SURF_SLICK:
+			# 2026-12-10 — OIL SLICK: tyres lose grip. Weak drive
+			# AND weak brakes, so the truck slides through it instead
+			# of gripping. No speed cap and no resistance impulse:
+			# momentum carries it across, and it cannot get stuck
+			# here — the slick is flat road, the only penalty is
+			# control (longer braking, slower launch).
+			tr *= 0.45
+			tf *= 0.40
 		TerrainGenerator.SURF_BOOST:
 			# Green chevron pad: arm a 1.5 s burst (refreshed every
 			# frame while the truck is on the pad). Applied below.

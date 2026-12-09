@@ -143,11 +143,14 @@ const SURF_WATER := 2
 const SURF_SAND := 3
 const SURF_ROCK := 4
 const SURF_BOOST := 5 # speed boost pad (green chevrons)
+const SURF_SLICK := 6 # oil slick (2026-12-10): low grip, truck slides
 const KIND_SAND := 7
 const KIND_ROCK := 8
 const KIND_HILL := 9
 const KIND_BRIDGE := 10
 const KIND_BOOST := 11 # speed boost pad (green chevrons, flat road + burst)
+const KIND_SLICK := 12 # oil slick (2026-12-10): dark patch, flat road, tyres lose grip — the truck slides (weak drive + weak brakes), no speed cap, no trap
+const KIND_WASHBOARD := 13 # washboard bumps (2026-12-10): rapid small bumps that shake the truck and scrub speed — a suspension-control test, not a launch
 
 # FIXES6 — BIG-AIR JUMP (flip jump). Every 6th feature (k % 6 == 5,
 # first at k=5, centre ~8900 px / ~297 m) is a bigger ramp with a long
@@ -232,6 +235,19 @@ static func _feature_kind(k: int) -> int:
 	# slot, flat). 2 per 24 slots.
 	if k % 24 == 12 or k % 24 == 18:
 		return KIND_BOOST
+	# 2026-12-10 — OIL SLICKS: 2 per 24 slots on flat spots
+	# (k%24==0 was the plainest bump, k%24==19 was a kicker).
+	# Flat road with a grip penalty — the truck slides, never traps.
+	if k % 24 == 0 or k % 24 == 19:
+		return KIND_SLICK
+	# 2026-12-10 — WASHBOARD: 1 per 24 slots (k%24==13 was a
+	# mud/water slot; mud is frequent enough to spare one). After
+	# 1500 m (late game) the sand slot k%24==5 becomes a second
+	# washboard — the extra obstacle per stretch in the late game.
+	if k % 24 == 13:
+		return KIND_WASHBOARD
+	if k % 24 == 5 and _center(k) > 45000.0:
+		return KIND_WASHBOARD
 	match k % 12:
 		0: return KIND_BUMP
 		1, 8: return KIND_MUD if _is_dirt_road() else KIND_WATER
@@ -257,7 +273,23 @@ static func _difficulty(k: int) -> float:
 	return 0.70 + 0.35 * clampf(float(k) / 100.0, 0.0, 1.0)
 
 static func _half(k: int) -> float:
-	return 285.0 + 45.0 * _feat_hash(k * 19 + 11)
+	# 2026-12-10 (difficulty progression): after 1500 m
+	# (x > 45000 px) mud/water patches are 30% wider — the slow
+	# zones last longer in the late game.
+	var h: float = 285.0 + 45.0 * _feat_hash(k * 19 + 11)
+	var kind: int = _feature_kind(k)
+	if (kind == KIND_MUD or kind == KIND_WATER) and _center(k) > 45000.0:
+		h *= 1.3
+	return h
+
+# 2026-12-10 (difficulty progression): late-game multiplier.
+# 1.0 for the first 1500 m (x < 45000 px, learnable early game),
+# ramping to 1.25 by the finish — mud/water/hill amplitudes grow,
+# so the late game punishes careless driving. Kept modest: the
+# base difficulty ramp already caps at 1.05, and this stacks to
+# ~1.3x on the late features, not on the whole road.
+static func _late_mult(x: float) -> float:
+	return 1.0 + 0.25 * clampf((x - 45000.0) / 45000.0, 0.0, 1.0)
 
 static func surface_at(x: float) -> int:
 	var idx: int = int(round((x - FEAT_FIRST_X) / FEAT_SPACING))
@@ -269,6 +301,7 @@ static func surface_at(x: float) -> int:
 			KIND_WATER: return SURF_WATER
 			KIND_SAND: return SURF_SAND
 			KIND_BOOST: return SURF_BOOST
+			KIND_SLICK: return SURF_SLICK
 			KIND_ROCK, KIND_BRIDGE, KIND_BUMP, KIND_POTHOLE: return SURF_ROCK
 	return SURF_NORMAL
 
@@ -333,20 +366,29 @@ static func _feature_at(x: float) -> float:
 		# Boost pads are flat road (the burst is the effect, not a shape).
 		if fkind == KIND_BOOST:
 			continue
+		# Oil slicks are flat road (the grip loss is the effect).
+		if fkind == KIND_SLICK:
+			continue
 		var u: float = (x - _center(k)) / _half(k)
 		if absf(u) >= 1.0:
 			continue
 		var envelope: float = (1.0 + cos(PI * u)) * 0.5
 		var d: float = _difficulty(k) * (0.85 + 0.30 * _feat_hash(k * 13 + 2))
+		var lm: float = _late_mult(x)
 		match fkind:
-			KIND_MUD: result += 38.0 * d * envelope
-			KIND_WATER: result += 20.0 * d * envelope
+			KIND_MUD: result += 38.0 * d * envelope * lm
+			KIND_WATER: result += 20.0 * d * envelope * lm
 			KIND_POTHOLE: result += 120.0 * d * envelope
-			KIND_HILL: result -= 100.0 * d * envelope # back to build-21's 100 — 120 + the steep rolling slope high-centred the truck's belly at ~1340 m (nose-up 18 deg on a steep downhill, wheels in the air, fuel burned out while stuck). The finish test passed only 1 in 4 with 120. The harder heights stay in the hill FEATURES (still 100 deep, steeper than flat) + mud/water + tighter spacing; the base rolling hills are already at 1.05.
+			KIND_HILL: result -= 100.0 * d * envelope * lm # back to build-21's 100 — 120 + the steep rolling slope high-centred the truck's belly at ~1340 m (nose-up 18 deg on a steep downhill, wheels in the air, fuel burned out while stuck). The finish test passed only 1 in 4 with 120. The harder heights stay in the hill FEATURES (still 100 deep, steeper than flat) + mud/water + tighter spacing; the base rolling hills are already at 1.05.
 			KIND_SAND: result += 30.0 * d * envelope
 			KIND_ROCK: result -= 12.0 * d * envelope * (0.55 + 0.45 * cos(u * PI * 4.0))
 			KIND_BRIDGE: result -= 30.0 * d * envelope + 3.0 * envelope * cos(u * PI * 8.0)
 			KIND_KICKER: result -= 42.0 * d * envelope
+			# Washboard: rapid small bumps (10 cycles across the
+			# ~600 px feature = ~60 px wavelength, 12 px amplitude).
+			# Shakes the truck and scrubs speed; too small to launch
+			# it. The envelope keeps the ends smooth.
+			KIND_WASHBOARD: result += 12.0 * d * envelope * sin(u * PI * 10.0)
 			_: result -= 24.0 * d * envelope
 	return result
 
@@ -372,7 +414,7 @@ func _build_surface_patches() -> void:
 	var max_k: int = int((X_END - FEAT_FIRST_X) / FEAT_SPACING)
 	for k in range(max_k + 1):
 		var kind: int = _feature_kind(k)
-		if kind not in [KIND_MUD, KIND_WATER, KIND_SAND, KIND_ROCK, KIND_BRIDGE]:
+		if kind not in [KIND_MUD, KIND_WATER, KIND_SAND, KIND_ROCK, KIND_BRIDGE, KIND_SLICK, KIND_WASHBOARD]:
 			continue
 		var c: float = _center(k)
 		var half: float = _half(k)
@@ -394,6 +436,10 @@ func _build_surface_patches() -> void:
 			patch.color = Color("e6c080")
 		elif kind == KIND_BRIDGE:
 			patch.color = Color("80502e")
+		elif kind == KIND_SLICK:
+			patch.color = Color(0.05, 0.05, 0.10, 0.92) # near-black oil with a dark blue sheen
+		elif kind == KIND_WASHBOARD:
+			patch.color = Color(0.45, 0.38, 0.28, 0.55) # dusty washboard strip
 		else:
 			patch.color = Color("77716b")
 		add_child(patch)

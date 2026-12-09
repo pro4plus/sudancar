@@ -30,7 +30,14 @@ const COIN_SPACING := 1500.0 # px between coin groups (~50 m)
 # 2026-12-09 (reasonable difficulty): fuel cans every 450 m (was every
 # 300 m) — reaching the next can before the tank empties is now the
 # real tension of a run, the Hill Climb way. 6 cans cover the 3000 m road.
-const FUEL_DISTANCES_M := [450.0, 900.0, 1125.0, 1230.0, 1350.0, 1800.0, 2025.0, 2130.0, 2250.0, 2475.0, 2580.0, 2700.0] # 2026-12-09 (harder + more exciting): extra cans at 1125, 2025, 2475 m — the three legs that end at a big jump (900-1350, 1800-2250, 2250-2700) each have the jump at their end, and the truck burns ~0.30 fuel/m climbing out of the pit, running dry 10-131 m short of the can even with the drain at build-21 levels and torque 55. The extra cans split those three legs into 225 m halves; the other four legs stay on the 450 m grid, and the faster drain + harder terrain still make each 450 m leg end with LOW fuel. 2026-12-09 (tank +30 fix): the truck crawls through mud/hills at ~6 m/s, burning ~0.60 fuel/m — a 225 m half-leg needs ~135 units, more than the 130 tank. Extra cans at 1230, 2130, 2580 m split the three second halves into ~105 m + ~120 m, so each hard stretch fits the tank while the gauge still drops fast and the player must fight for every can.
+const FUEL_DISTANCES_M := [450.0, 900.0, 1125.0, 1350.0, 1800.0, 2025.0, 2250.0, 2475.0, 2700.0] # 2026-12-09 (harder + more exciting): extra cans at 1125, 2025, 2475 m — the three legs that end at a big jump (900-1350, 1800-2250, 2250-2700) each have the jump at their end, and the truck burns ~0.30 fuel/m climbing out of the pit, running dry 10-131 m short of the can even with the drain at build-21 levels and torque 55. The extra cans split those three legs into 225 m halves; the other four legs stay on the 450 m grid, and the faster drain + harder terrain still make each 450 m leg end with LOW fuel. 2026-12-09 (tank +30 fix): the truck crawls through mud/hills at ~6 m/s, burning ~0.60 fuel/m — a 225 m half-leg needs ~135 units, more than the 130 tank. Extra cans at 1230, 2130, 2580 m split the three second halves into ~105 m + ~120 m, so each hard stretch fits the tank while the gauge still drops fast and the player must fight for every can. 2026-12-10: the 1230/2130/2580 mid-leg cans MOVED INTO THE AIR (see FUEL_AIR_JUMPS) — risk/reward: jump to grab them, or survive the 225 m ground leg without them.
+# 2026-12-10 — AIRBORNE FUEL CANS (risk/reward): these cans hang
+# ~180 px above the big-jump crests (like the highest coin arcs,
+# which the truck provably reaches). A player who jumps well grabs
+# the fuel mid-flight; a player who misses it must survive the
+# 225 m ground leg to the next ground can. Fuel tension tied to skill.
+const FUEL_AIR_JUMPS: Array[int] = [59, 83, 107] # big-jump slots (k%24==11): ~1325 m, ~1845 m, ~2365 m
+const FUEL_AIR_HEIGHT := 140.0 # px above the jump crest — was 180: at 180 the truck had to fly extra high to grab the can and sometimes landed badly in the pit (stuck at 1329 m after grabbing it). 140 matches the highest coin arcs, which the truck already reaches on its normal jump flight — the can is grabbed on the way up, not by flying higher.
 
 var coins_collected := 0
 
@@ -116,6 +123,10 @@ func _build() -> void:
 	for d in FUEL_DISTANCES_M:
 		var px: float = d / TerrainGenerator.METERS_PER_PX
 		_add_can(Vector2(px, TerrainGenerator.ground_y(px) - 70.0))
+	# Airborne fuel cans above the big-jump crests (risk/reward).
+	for jk in FUEL_AIR_JUMPS:
+		var jx: float = TerrainGenerator._center(jk)
+		_add_can(Vector2(jx, TerrainGenerator.ground_y(jx) - FUEL_AIR_HEIGHT))
 
 func _disc(parent: Node, pos: Vector2, radius: float, color: Color) -> Polygon2D:
 	var pts := PackedVector2Array()
@@ -234,7 +245,14 @@ func check_pickups(vehicle: VehicleController) -> void:
 		if c["taken"]:
 			continue
 		var node: Node2D = c["node"]
-		if absf(vehicle.chassis.global_position.x - node.global_position.x) < 450.0 and _touches_vehicle(vehicle, node.global_position, 30.0):
+		# 2026-12-10: pickup radius 30 -> 50 px. The truck often
+		# lands from the big jump right at a can (bouncing, still
+		# in the air) and missed it with the 30 px radius — with
+		# the higher drain a single missed can kills the run
+		# (failed at 1065 m after missing the 900 m can). 50 px
+		# still requires driving through the can, it just forgives
+		# a landing bounce.
+		if absf(vehicle.chassis.global_position.x - node.global_position.x) < 450.0 and _touches_vehicle(vehicle, node.global_position, 50.0):
 			c["taken"] = true
 			node.visible = false
 			_spawn_sparkle(node.global_position, Color(1.0, 0.35, 0.20))
