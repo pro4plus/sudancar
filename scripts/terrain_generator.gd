@@ -63,11 +63,11 @@ static func ground_y(x: float) -> float:
 		+ 310.0 * sin(x * 0.00031 + 4.0) \
 		+ 350.0 * sin(x * 0.00021 + 2.0)
 	y *= growth
-	y += 16.0 * sin(x * 0.011 + 0.7) * growth
+	y += 8.0 * sin(x * 0.011 + 0.7) * growth
 	# FIXES2: bigger rolling hills at the ~50 m scale (HCR feel) — a
-	# 20 px wave on a 1570 px (52 m) wavelength, gentle enough (max
+	# 12 px wave on a 1570 px (52 m) wavelength, gentle enough (max
 	# slope ~5 deg) to never stall a vehicle, big enough to feel.
-	y += 20.0 * sin(x * 0.004 + 0.9) * growth
+	y += 12.0 * sin(x * 0.004 + 0.9) * growth
 	var blend: float = clampf((x - 600.0) / 1500.0, 0.0, 1.0)
 	# FIXES2: potholes + kicker crests are added AFTER the blend (they
 	# start at y=0 at their window edges, so they stay continuous).
@@ -105,13 +105,13 @@ const FEAT_SPACING := 1200.0 # ~40 m between features (was 1500/~50 m — his «
 # runs at full scale (scale reaches 1.0 by c=1400). Window = 180 + 60
 # + 20 + 40 + 250 + 500 = 1050 px, under the 1500 px spacing.
 # Known cost: the 145 px pit costs distance (see FIXES5_REPORT.md).
-const RAMP_H := 40.0 # ramp rise height (px, at full scale) — 18.4 deg over 120 px (kept at the original height: 44/48 launched the truck into roof-crashes in the autotest; the difficulty now comes from more frequent features + deeper potholes, not taller kickers)
+const RAMP_H := 40.0 # ramp rise height (px, at full scale) — base size; the actual kicker size varies per slot (see _kicker_size): small kickers give a small hop, large ones a big hop. The jump is proportional to the obstacle size (his «القفزة تكون علي حسب حجمها», 2026-12-09) — not a fixed 145 px launch every time.
 const RAMP_RISE_LEN := 120.0 # linear ramp length (px)
 const RAMP_CREST_LEN := 60.0 # flat crest length (px) — short, so the car keeps its launch vy
 const RAMP_CORNER_LEN := 20.0 # rounded lip corner (px) — belly cannot catch it
 const RAMP_CORNER_D := 12.0 # corner drop (px)
 const RAMP_CLIFF_LEN := 40.0 # near-vertical cliff length (px)
-const RAMP_CLIFF_D := 133.0 # cliff drop (px, at full scale) — 73 deg; total drop 145 px like the track jump
+const RAMP_CLIFF_D := 60.0 # cliff drop (px, at full scale) — was 133 (total drop 145 px, which launched the truck into a long flight and a flip on EVERY kicker, so it spent 80% of the run airborne). Now the cliff is proportional to the ramp height (1.5x), so a small kicker drops ~60 px total and a large one ~140 px.
 const RAMP_LAND_LEN := 250.0 # landing downslope length (px, 10 deg)
 const RAMP_BACK_LEN := 500.0 # rise back to baseline (px, ~17 deg)
 const FEAT_POTHOLE_D := 35.0 # pothole depth (px) — was 25 (his «خلها صعبة»: deeper potholes)
@@ -156,19 +156,34 @@ const SURF_WATER := 2
 # the car leaves the lip at vy ~ -100 px/s and meets the flat pit
 # bottom at ~1.1 s — the flight time is set by the pit depth and
 # the takeoff speed, not the landing slope.
-const BIG_RAMP_H := 60.0 # big-air ramp rise (px) — 21.8 deg over 150 px
+const BIG_RAMP_H := 75.0 # big-air ramp rise (px) — was 60. A taller ramp gives more upward launch velocity, so the flight lasts longer and a slower air spin (4.5) still completes the full 360. The slow spin is what keeps the truck from flipping on small kickers.
 const BIG_RAMP_LEN := 200.0 # linear ramp length (px) - longer and gentler (16.7 deg) so the leading edge does not launch a fast car early
 const BIG_CREST_LEN := 0.0 # NO flat crest - the ramp runs straight to the lip: a 60 px crest let the car level out and killed its upward launch velocity, and the car left the lip pitched nose-down. With no crest the car leaves the ramp pitched nose-up (~22 deg) with its vy intact, which is the flip launch.
 const BIG_CORNER_LEN := 20.0 # rounded lip corner (px)
 const BIG_CORNER_D := 12.0 # corner drop (px)
 const BIG_CLIFF_LEN := 40.0 # near-vertical cliff length (px)
-const BIG_CLIFF_D := 180.0 # cliff drop (px) - pit bottom 132 px below the approach level; 220 made flights SHORTER (81: 1.25s->0.87s) - a deeper cliff pitches the nose down harder
+const BIG_CLIFF_D := 240.0 # cliff drop (px) - was 180. A deeper pit (pit bottom ~192 px below the approach level) makes the flight last ~1.4 s instead of ~1.1 s, so the slower air spin (4.5) still completes a full 360 flip. The slow spin is what stops the truck flipping on small kickers.
 const BIG_LAND_LEN := 300.0 # flat pit bottom (px) - shorter, so the rise-back can be longer
 const BIG_BACK_LEN := 450.0 # rise back to the baseline (px, ~16 deg) - longer, so the deeper pit climbs back gently
 
 static func _feat_hash(n: int) -> float:
 	var v: float = sin(float(n) * 12.9898 + 78.233) * 43758.5453
 	return v - floor(v)
+
+# 2026-12-09 — kicker size for slot k (0.0 small -> 1.0 large).
+# The jump is proportional to the obstacle: a small kicker is a
+# 25 px ramp with a ~37 px cliff (a small hop), a large one is a
+# 55 px ramp with a ~82 px cliff (a big hop). The old fixed 40 px
+# ramp + 133 px cliff launched the truck the same huge way on
+# every kicker, so it spent 80% of the run airborne and flipping.
+static func _kicker_size(k: int) -> float:
+	return _feat_hash(k * 17 + 5)
+
+# 2026-12-09 — mud / water / bump size for slot k: 0.7 (small)
+# -> 1.5 (large). His «خلهم كثير وباحجام مختافة»: many obstacles
+# in different sizes, so the player meets small and big ones.
+static func _obstacle_size(k: int) -> float:
+	return 0.7 + _feat_hash(k * 19 + 11) * 0.8
 
 # 2026-12-09 — which feature kind lives in slot k. The big jump
 # (k % 6 == 5) and the runway slots (k % 6 == 0, 3, 4) are fixed.
@@ -187,11 +202,11 @@ static func _feature_kind(k: int) -> int:
 		return KIND_POTHOLE
 	var h: float = _feat_hash(k * 13 + 1)
 	var dirt: bool = environment_id == "omdurman" or environment_id == "desert"
-	if h < 0.20:
+	if h < 0.15:
 		return KIND_KICKER
-	if h < 0.50:
+	if h < 0.35:
 		return KIND_POTHOLE
-	if h < 0.70:
+	if h < 0.65:
 		return KIND_MUD if dirt else KIND_WATER
 	if dirt:
 		return KIND_POTHOLE
@@ -212,7 +227,7 @@ static func surface_at(x: float) -> int:
 			continue
 		var c: float = FEAT_FIRST_X + float(k) * FEAT_SPACING \
 			+ (_feat_hash(k * 7 + 3) - 0.5) * 500.0
-		var half: float = MUD_HALF_LEN if kind == KIND_MUD else WATER_HALF_LEN
+		var half: float = (MUD_HALF_LEN if kind == KIND_MUD else WATER_HALF_LEN) * _obstacle_size(k)
 		if x >= c - half and x <= c + half:
 			return SURF_MUD if kind == KIND_MUD else SURF_WATER
 	return SURF_NORMAL
@@ -288,29 +303,34 @@ static func _feature_at(x: float) -> float:
 			# Mud: a wide shallow dip (sine in, sine out). The truck
 			# sinks in and the controller's drag makes it struggle
 			# to climb out — a hard obstacle that never launches it.
+			# Size varies per slot (0.7x -> 1.5x wide).
+			var mhalf: float = MUD_HALF_LEN * _obstacle_size(k)
 			var md: float = MUD_D * scale
-			if t < -MUD_HALF_LEN:
+			if t < -mhalf:
 				return 0.0
 			if t < 0.0:
-				var mu: float = (t + MUD_HALF_LEN) / MUD_HALF_LEN
+				var mu: float = (t + mhalf) / mhalf
 				return md * (1.0 - cos(PI * mu)) * 0.5
-			elif t < MUD_HALF_LEN:
-				var mw: float = t / MUD_HALF_LEN
+			elif t < mhalf:
+				var mw: float = t / mhalf
 				return md * (1.0 + cos(PI * mw)) * 0.5
 			else:
 				return 0.0
 		if kind == KIND_BUMP:
 			# Speed bump: a low wide hump (sine up, sine down).
 			# It jolts the truck and costs speed, but it is far too
-			# low to launch it into a flip.
-			if t < -BUMP_HALF_LEN:
+			# low to launch it into a flip. Size varies per slot
+			# (0.7x -> 1.5x tall and wide).
+			var bhalf: float = BUMP_HALF_LEN * _obstacle_size(k)
+			var bh2: float = BUMP_H * _obstacle_size(k)
+			if t < -bhalf:
 				return 0.0
 			if t < 0.0:
-				var bu2: float = (t + BUMP_HALF_LEN) / BUMP_HALF_LEN
-				return -BUMP_H * sin(PI * bu2 * 0.5)
-			elif t < BUMP_HALF_LEN:
-				var bw2: float = t / BUMP_HALF_LEN
-				return -BUMP_H * cos(PI * bw2 * 0.5)
+				var bu2: float = (t + bhalf) / bhalf
+				return -bh2 * sin(PI * bu2 * 0.5)
+			elif t < bhalf:
+				var bw2: float = t / bhalf
+				return -bh2 * cos(PI * bw2 * 0.5)
 			else:
 				return 0.0
 		if kind == KIND_KICKER:
@@ -318,9 +338,14 @@ static func _feature_at(x: float) -> float:
 			# crest, rounded corner, deep near-vertical cliff, landing
 			# downslope, rise back to the baseline. All heights scale
 			# with `scale` (0.85 -> 1.0); lengths are fixed.
-			var h: float = RAMP_H * scale
+			# Proportional jump (2026-12-09): the ramp height varies
+			# per slot (25 -> 55 px) and the cliff is 1.5x the ramp,
+			# so a small kicker is a small hop and a large one is a
+			# big hop — the jump matches the obstacle size.
+			var ksize: float = _kicker_size(k)
+			var h: float = (25.0 + ksize * 30.0) * scale
 			var corner_d: float = RAMP_CORNER_D * scale
-			var cliff: float = RAMP_CLIFF_D * scale
+			var cliff: float = h * 1.5
 			var land_drop: float = RAMP_LAND_LEN * 0.1763 * scale # tan(10 deg)
 			var back_h: float = cliff + corner_d + land_drop - h
 			if t < -RAMP_RISE_LEN - RAMP_CREST_LEN:
@@ -430,7 +455,7 @@ func _build_surface_patches() -> void:
 			continue
 		var c: float = FEAT_FIRST_X + float(k) * FEAT_SPACING \
 			+ (_feat_hash(k * 7 + 3) - 0.5) * 500.0
-		var half: float = MUD_HALF_LEN if kind == KIND_MUD else WATER_HALF_LEN
+		var half: float = (MUD_HALF_LEN if kind == KIND_MUD else WATER_HALF_LEN) * _obstacle_size(k)
 		var pts := PackedVector2Array()
 		var n: int = 24
 		for i in range(n + 1):

@@ -370,7 +370,7 @@ func _physics_process(dt: float) -> void:
 	# yet still leaves the big jump with enough nose-up to
 	# complete the 360 (0.30 left it 8 deg short at 352 deg).
 	# In the air the reaction stays 0.0 (manual pitch owns it).
-	var reaction: float = 0.0 if airborne else 0.45
+	var reaction: float = 0.0 if airborne else 0.35
 	# 2026-12-09 — mud / water surfaces (his order). Mud (dirt roads):
 	# heavy drag + weak engine, so the truck struggles to climb out.
 	# Water (asphalt): the tyres slip, so the drive torque drops and
@@ -409,7 +409,7 @@ func _physics_process(dt: float) -> void:
 		var direction: float = float(want_brake) - float(want_gas)
 		_air_input = move_toward(_air_input, direction, 12.0 * dt)
 		var agility: float = clampf(cfg.AIR_CONTROL_TORQUE / REF_AIR_TORQUE / _mass_k, 0.80, 1.20)
-		var target_spin: float = _air_input * 5.0 * agility
+		var target_spin: float = _air_input * 4.5 * agility
 		var acceleration: float = clampf((target_spin - chassis.angular_velocity) * 4.0, -12.0, 12.0)
 		# No forced flip or automatic upright snap; release gently damps spin.
 		if direction == 0.0 and absf(_air_input) < 0.01:

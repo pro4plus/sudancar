@@ -504,3 +504,43 @@ patches drawn on the road (dark brown / blue); hill amplitudes
 parallax 0.25) fills the empty sky.
 Validation: flip PASS 377 deg; autotest 103.2 m / 21, fuel 65%;
 finish PASS 3000.5 m / 887.
+
+## 2026-12-09 — proportional jumps + Arabic signs fixed (build-17)
+
+His report (phone, build-16): the empty space is still there, the
+buildings look like they float in the air, the bumps and mud are
+not there («ما عملته»), make them many and in different sizes, the
+shop names are reversed, TEST the game before giving it to me,
+pin the car to the ground more and reduce the front lift more and
+more, the car spends 80% of the time jumping/flying, study the
+jump physics — each bump/obstacle's jump must be proportional to
+its size, not an immediate big fly.
+Root causes found by testing (autotest trace): the truck hit the
+first kicker at 98 km/h and the fixed 40 px ramp + 133 px cliff
+launched it into a 1+ s flight; with gas held, the 5.5 rad/s air
+spin rotated it 200 deg+ and it landed on its roof. Every kicker
+launched the same huge way, so it spent most of the run airborne.
+Fixes: kicker cliff 133 -> proportional (1.5x ramp height) and ramp
+height varies per slot (25 -> 55 px) — a small kicker is a small
+hop, a large one a big hop; high-frequency terrain waves halved
+(16 -> 8 px, 20 -> 12 px) so the truck follows the ground instead
+of bouncing off every ripple; air spin 5.5 -> 4.5 (slower, so a
+short hop only tilts the truck) and the big jump made taller
+(ramp 60 -> 75, cliff 180 -> 240) so the slower spin still
+completes the 360; ground reaction 0.45 -> 0.35 (less front lift);
+mud/water more frequent (20% -> 30%) and bumps 30% -> 35%, all in
+different sizes (0.7x -> 1.5x wide/tall); cloud layer fills the sky.
+Arabic shop names: cairosvg rendered them reversed (it lays Arabic
+out LTR). Fixed by reshaping every <text> with arabic_reshaper +
+python-bidi and re-rasterising all 48 PNG chunks; the two-word
+sign «مشوار آمن» kept swapping its words under Pango's bidi, so it
+is now the single word «مشوار». Verified on disk: مطبعة، جامعة
+السودان، مكتبة المقرن، مشوار all read correctly. (The sandbox
+screenshot still shows tofu because local Godot 4.3 loads stale
+cached imports; the CI build re-imports the new PNGs.)
+Validation: flip PASS 369 deg; autotest 137.0 m / 29 (was 92.7 m —
+the truck stays grounded much longer); finish PASS 3000.9 m / 866.
+Note: lowering the SVG strip 25 px to ground the buildings broke
+the road rendering (sky showed through), so it was reverted — the
+buildings-on-a-shelf look remains a known limitation of the flat
+SVG background.
