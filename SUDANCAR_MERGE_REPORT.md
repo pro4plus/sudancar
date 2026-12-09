@@ -459,3 +459,19 @@ colours (TerrainGenerator.ENV_ROAD): khartoum grey-blue surface +
 yellow dashes, omdurman brown dirt, nile grey-blue + dark dashes,
 desert sandy. Dirt body, edge line and centre dashes follow the
 same palette.
+
+## 2026-12-09 — still flips easily + harder/more obstacles
+
+His report (phone, build-14): «لا تزال تتشقلب بسهولة وترتفع
+العجلات الامامية بسهولة خففها اكثر» + «صعب العقبات خلها صعبة
+اضف عقبات اكثر» + «تقدر تلعب hill climb تشوفها بنفسك؟».
+Reaction 0.55 -> 0.40 -> 0.45 (0.30 left the flip 8 deg short
+at 352 deg, 0.40 left it 2 deg short at 358 deg; 0.45 gives a
+full 393 deg flip). Obstacles: spacing 1500 -> 1200 px (more
+frequent, ~40 m), pothole 25 -> 35 px (deeper), kicker rate
+35% -> 40%. Ramp height tried at 48 then 44 — both launched the
+truck into roof-crashes in the autotest — so RAMP_H stays at the
+original 40; the difficulty comes from frequency + potholes,
+not taller kickers. Validation so far: flip PASS 393 deg;
+autotest 102.7 m / 21 (down from 150.6 m — the denser track
+costs straight-line distance); finish test running.

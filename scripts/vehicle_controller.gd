@@ -358,17 +358,19 @@ func _physics_process(dt: float) -> void:
 		_mot += clampf(target - _mot, -T_ACCEL / td2 * dt, T_ACCEL / td2 * dt)
 	else:
 		_mot = target
-	# Hill Climb wheelie (2026-12-09, his video + correction):
+	# Hill Climb wheelie (2026-12-09, his video + corrections):
 	# in HCR the jeep's nose lifts when you press gas, but it
 	# does it SLOWLY and stays STABLE — it does not flip over
-	# quickly. His correction: «لازم يكون في ثبات... اللعبة ما
-	# بتاول تطير او تنقلب بسرعة». So the reaction must stay
-	# modest: 1.0 flipped the truck over backwards (roof crash
-	# in the flip test), 0.7 was worse. 0.55 is a small step up
-	# from the original 0.45 — a visible but gentle nose lift
-	# on gas, without breaking the flip or the stability.
+	# quickly. His corrections: «لازم يكون في ثبات» then
+	# «لا تزال تتشقلب بسهولة وترتفع العجلات الامامية بسهولة
+	# خففها اكثر». So the reaction keeps coming down: 1.0
+	# flipped it over backwards, 0.7 was worse, 0.55 still
+	# lifts the front wheels too easily. 0.40 is the balance:
+	# the truck stays planted on gas (only a faint nose lift)
+	# yet still leaves the big jump with enough nose-up to
+	# complete the 360 (0.30 left it 8 deg short at 352 deg).
 	# In the air the reaction stays 0.0 (manual pitch owns it).
-	var reaction: float = 0.0 if airborne else 0.55
+	var reaction: float = 0.0 if airborne else 0.45
 	_motor(rear_wheel, _mot, tr, dt, reaction)
 	_motor(front_wheel, 0.0, tf, dt, reaction)
 

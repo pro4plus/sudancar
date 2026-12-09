@@ -94,7 +94,7 @@ static func ground_y(x: float) -> float:
 # the road stays gentle. Windows never overlap (kicker reaches 480 px
 # past its centre, min centre gap 1000 px). Same ground_y in both environments.
 const FEAT_FIRST_X := 1400.0 # first feature centre (~47 m)
-const FEAT_SPACING := 1500.0 # ~50 m between features
+const FEAT_SPACING := 1200.0 # ~40 m between features (was 1500/~50 m — his «اضف عقبات اكثر», 2026-12-09: more obstacles, closer together)
 # FIXES5 — TRUE RAMP KICKER v2 + LIP ASSIST (best air). The v3 hill
 # (0.14 s) and v4 kicker (0.02 s) underperformed; the cliff ramp is
 # the only shape that defeats the wheels' ground-tracking: the front
@@ -105,7 +105,7 @@ const FEAT_SPACING := 1500.0 # ~50 m between features
 # runs at full scale (scale reaches 1.0 by c=1400). Window = 180 + 60
 # + 20 + 40 + 250 + 500 = 1050 px, under the 1500 px spacing.
 # Known cost: the 145 px pit costs distance (see FIXES5_REPORT.md).
-const RAMP_H := 40.0 # ramp rise height (px, at full scale) — 18.4 deg over 120 px
+const RAMP_H := 40.0 # ramp rise height (px, at full scale) — 18.4 deg over 120 px (kept at the original height: 44/48 launched the truck into roof-crashes in the autotest; the difficulty now comes from more frequent features + deeper potholes, not taller kickers)
 const RAMP_RISE_LEN := 120.0 # linear ramp length (px)
 const RAMP_CREST_LEN := 60.0 # flat crest length (px) — short, so the car keeps its launch vy
 const RAMP_CORNER_LEN := 20.0 # rounded lip corner (px) — belly cannot catch it
@@ -114,7 +114,7 @@ const RAMP_CLIFF_LEN := 40.0 # near-vertical cliff length (px)
 const RAMP_CLIFF_D := 133.0 # cliff drop (px, at full scale) — 73 deg; total drop 145 px like the track jump
 const RAMP_LAND_LEN := 250.0 # landing downslope length (px, 10 deg)
 const RAMP_BACK_LEN := 500.0 # rise back to baseline (px, ~17 deg)
-const FEAT_POTHOLE_D := 25.0 # pothole depth (px)
+const FEAT_POTHOLE_D := 35.0 # pothole depth (px) — was 25 (his «خلها صعبة»: deeper potholes)
 
 # FIXES6 — BIG-AIR JUMP (flip jump). Every 6th feature (k % 6 == 5,
 # first at k=5, centre ~8900 px / ~297 m) is a bigger ramp with a long
@@ -225,7 +225,7 @@ static func _feature_at(x: float) -> float:
 		# nose-down 38 deg) instead of the clean 1.8 s flip launch —
 		# the finish test stalled at 600.9 m (the k=11 pit). A pothole
 		# keeps the truck planted so it reaches the ramp settled.
-		var is_kicker: bool = (k < 2 or _feat_hash(k * 13 + 1) < 0.35) and k % 6 != 2
+		var is_kicker: bool = (k < 2 or _feat_hash(k * 13 + 1) < 0.40) and k % 6 != 2
 		if is_kicker:
 			# FIXES5 ramp v2 (see constants above): linear ramp, short flat
 			# crest, rounded corner, deep near-vertical cliff, landing
