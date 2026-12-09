@@ -24,7 +24,7 @@ extends Node2D
 const T_CHASSIS_KG := 3.2
 const T_WHEEL_KG := 0.67
 const T_TORQUE := 35.0          # N*m  rear motor max torque, a modest launch/acceleration boost
-const T_TOP_SPEED_MS := 26.0    # m/s  brisker cruising speed without changing world time
+const T_TOP_SPEED_MS := 17.0    # m/s  brisker cruising speed without changing world time
 const T_ACCEL := 82.0           # rad/s^2  quicker throttle response
 const T_BRAKE_TORQUE := 40.0    # N*m  both wheels
 const T_COAST_TORQUE := 0.8     # N*m  engine drag when no pedal
@@ -49,14 +49,14 @@ const FLIP_LEVEL_AT := 6.196     # 355 deg — PD levelling engages past here. S
 const FLIP_LEVEL_KP_PER_I := 31.5
 const FLIP_LEVEL_KD_PER_I := 2.0
 const FLIP_LEVEL_MAX_PER_I := 59.0
-const T_GRAVITY := 10.0         # m/s^2
+const T_GRAVITY := 19.0         # m/s^2
 const T_FRICTION := 1.1
 const T_SUS_HZ := 3.6           # suspension frequency
-const T_SUS_ZETA := 0.55        # suspension damping ratio
+const T_SUS_ZETA := 0.95        # suspension damping ratio
 const T_SUS_EFF_KG := 2.2       # effective mass the spring is tuned for
 const T_TRAVEL_UP := 0.22       # m  compression limit
 const T_TRAVEL_DOWN := 0.30     # m  extension limit
-const T_ANG_DAMP := 0.65         # resist runaway pitch after landing and on street hops
+const T_ANG_DAMP := 2.2         # resist runaway pitch after landing and on street hops
 const T_WHEEL_ANG_DAMP := 0.02
 const T_REVERSE_BELOW_MS := 1.2 # brake held below this speed = reverse
 const T_REVERSE_FRAC := 0.28    # reverse top speed (fraction of forward)
@@ -156,7 +156,7 @@ func _build() -> void:
 	chassis.linear_damp_mode = RigidBody2D.DAMP_MODE_REPLACE
 	chassis.linear_damp = 0.04
 	chassis.center_of_mass_mode = RigidBody2D.CENTER_OF_MASS_MODE_CUSTOM
-	chassis.center_of_mass = cfg.CENTER_OF_MASS + Vector2(0, 22)
+	chassis.center_of_mass = cfg.CENTER_OF_MASS + Vector2(12, 22)
 	chassis.inertia = _chassis_inertia
 	chassis.linear_damp_mode = RigidBody2D.DAMP_MODE_REPLACE
 	chassis.linear_damp = 0.0
@@ -248,7 +248,7 @@ func _solve_wheel(w: RigidBody2D, dt: float) -> void:
 	var axis_up: Vector2 = -xf.y.normalized() # chassis up, in world space
 	var axis_x: Vector2 = xf.x.normalized()
 	var anchor: Vector2 = xf * pivot
-	var com: Vector2 = xf * cfg.CENTER_OF_MASS
+	var com: Vector2 = xf * chassis.center_of_mass
 	var r: Vector2 = anchor - com
 	var anchor_vel: Vector2 = chassis.linear_velocity \
 		+ chassis.angular_velocity * Vector2(-r.y, r.x)
@@ -370,7 +370,7 @@ func _physics_process(dt: float) -> void:
 	# yet still leaves the big jump with enough nose-up to
 	# complete the 360 (0.30 left it 8 deg short at 352 deg).
 	# In the air the reaction stays 0.0 (manual pitch owns it).
-	var reaction: float = 0.0 if airborne else 0.35
+	var reaction: float = 0.0 if airborne else 0.08
 	# 2026-12-09 — mud / water surfaces (his order). Mud (dirt roads):
 	# heavy drag + weak engine, so the truck struggles to climb out.
 	# Water (asphalt): the tyres slip, so the drive torque drops and
@@ -387,6 +387,12 @@ func _physics_process(dt: float) -> void:
 		elif surface == TerrainGenerator.SURF_WATER:
 			tr *= 0.55
 			tf *= 0.55
+	# Follow the local road pitch while either tyre is in contact.
+	if not airborne:
+		var x: float = chassis.global_position.x
+		var slope: float = atan2(TerrainGenerator.ground_y(x + 100.0) - TerrainGenerator.ground_y(x - 100.0), 200.0)
+		var error: float = wrapf(slope - chassis.rotation, -PI, PI)
+		chassis.apply_torque(_chassis_inertia * clampf(error * 9.0 - chassis.angular_velocity * 4.0, -8.0, 8.0))
 	_motor(rear_wheel, _mot, tr, dt, reaction)
 	_motor(front_wheel, 0.0, tf, dt, reaction)
 
@@ -409,8 +415,8 @@ func _physics_process(dt: float) -> void:
 		var direction: float = float(want_brake) - float(want_gas)
 		_air_input = move_toward(_air_input, direction, 12.0 * dt)
 		var agility: float = clampf(cfg.AIR_CONTROL_TORQUE / REF_AIR_TORQUE / _mass_k, 0.80, 1.20)
-		var target_spin: float = _air_input * 4.5 * agility
-		var acceleration: float = clampf((target_spin - chassis.angular_velocity) * 4.0, -12.0, 12.0)
+		var target_spin: float = _air_input * 0.85 * agility
+		var acceleration: float = clampf((target_spin - chassis.angular_velocity) * 2.0, -2.5, 2.5)
 		# No forced flip or automatic upright snap; release gently damps spin.
 		if direction == 0.0 and absf(_air_input) < 0.01:
 			acceleration = -chassis.angular_velocity * 1.5

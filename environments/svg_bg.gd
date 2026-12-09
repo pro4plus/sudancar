@@ -23,11 +23,20 @@ const STRIP_H := 720.0
 const MOTION_SCALE := 0.5
 
 var env_id := "khartoum"
+var _layer: ParallaxLayer
+
+func _process(_delta: float) -> void:
+	var cam := get_viewport().get_camera_2d()
+	if cam == null or _layer == null:
+		return
+	var road_screen: Vector2 = get_viewport().get_canvas_transform() * Vector2(cam.global_position.x, TerrainGenerator.ground_y(cam.global_position.x))
+	_layer.motion_offset.y = road_screen.y - 490.0 + 45.0
 
 func _ready() -> void:
 	var bg := ParallaxBackground.new()
 	add_child(bg)
 	var layer := ParallaxLayer.new()
+	_layer = layer
 	layer.motion_scale = Vector2(MOTION_SCALE, 0.0)
 	layer.motion_mirroring = Vector2(STRIP_W, 0.0)
 	bg.add_child(layer)

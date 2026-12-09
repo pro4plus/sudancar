@@ -544,3 +544,25 @@ Note: lowering the SVG strip 25 px to ground the buildings broke
 the road rendering (sky showed through), so it was reverted — the
 buildings-on-a-shelf look remains a known limitation of the flat
 SVG background.
+
+## 2026-12-09 — stability update 1 (his zip, build-18)
+
+His zip `sudancar_stability_update_1_3r46.zip` («ارفع التعديل دا»):
+more aggressive stability on top of build-17. Terrain: STEP 40 ->
+16, feature spacing 1200 -> 950 px (denser obstacles), feature
+mix by `k % 8` (bumps/mud-water/potholes/kickers, big jump only
+every 24th slot). Vehicle: top speed 26 -> 17 m/s, gravity 10 ->
+19, suspension damping 0.55 -> 0.95, angular damping 0.65 -> 2.2,
+COM (0,22) -> (12,22), ground reaction 0.35 -> 0.08, air spin
+4.5 -> 0.85, plus ground pitch assistance (chassis follows the
+road slope while grounded). Background: the SVG layer's vertical
+offset now follows the projected terrain road, so the buildings
+stay grounded relative to the road (fixes the floating look).
+The zip's PNGs are pixel-identical to the build-17 fixed Arabic
+PNGs (verified), so no PNG re-upload was needed.
+Validation: autotest 251.8 m / 51 (was 137.0 m — far more stable,
+nearly double the distance); finish PASS 3000.1 m / 830.
+FLIP BROKEN: air spin 0.85 rotates the truck only 5 deg in a
+1.0 s flight (need 360 deg) — the full 360 flip cannot complete.
+The flip is a core feature; this needs his decision before a
+build is delivered.

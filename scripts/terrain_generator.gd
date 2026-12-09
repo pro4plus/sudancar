@@ -9,7 +9,7 @@
 class_name TerrainGenerator
 extends Node2D
 
-const STEP := 40.0
+const STEP := 16.0
 const POINTS_PER_CHUNK := 120
 const X_START := -3000.0
 const X_END := 93000.0 # ~3040 m of road at 30 px = 1 m
@@ -94,7 +94,7 @@ static func ground_y(x: float) -> float:
 # the road stays gentle. Windows never overlap (kicker reaches 480 px
 # past its centre, min centre gap 1000 px). Same ground_y in both environments.
 const FEAT_FIRST_X := 1400.0 # first feature centre (~47 m)
-const FEAT_SPACING := 1200.0 # ~40 m between features (was 1500/~50 m — his «اضف عقبات اكثر», 2026-12-09: more obstacles, closer together)
+const FEAT_SPACING := 950.0 # ~40 m between features (was 1500/~50 m — his «اضف عقبات اكثر», 2026-12-09: more obstacles, closer together)
 # FIXES5 — TRUE RAMP KICKER v2 + LIP ASSIST (best air). The v3 hill
 # (0.14 s) and v4 kicker (0.02 s) underperformed; the cliff ramp is
 # the only shape that defeats the wheels' ground-tracking: the front
@@ -192,31 +192,19 @@ static func _obstacle_size(k: int) -> float:
 # by hash: kicker 20%, pothole 30%, mud/water 20%, bump/deep-pothole
 # 30%. Dirt envs get mud, asphalt envs get water + speed bumps.
 static func _feature_kind(k: int) -> int:
-	if k % 6 == 5:
-		return KIND_BIGJUMP
-	if k > 0 and (k % 6 == 0 or k % 6 == 3 or k % 6 == 4):
-		return KIND_FLAT
-	if k < 2:
-		return KIND_KICKER
-	if k % 6 == 2:
-		return KIND_POTHOLE
-	var h: float = _feat_hash(k * 13 + 1)
 	var dirt: bool = environment_id == "omdurman" or environment_id == "desert"
-	if h < 0.15:
-		return KIND_KICKER
-	if h < 0.35:
-		return KIND_POTHOLE
-	if h < 0.65:
-		return KIND_MUD if dirt else KIND_WATER
-	if dirt:
-		return KIND_POTHOLE
-	return KIND_BUMP
+	match k % 8:
+		0, 4: return KIND_BUMP
+		1, 5: return KIND_MUD if dirt else KIND_WATER
+		2, 6: return KIND_POTHOLE
+		3: return KIND_KICKER
+		_: return KIND_BIGJUMP if k % 24 == 23 else KIND_BUMP
 
 # 2026-12-09 — surface at x: SURF_MUD / SURF_WATER / SURF_NORMAL.
 # The vehicle controller calls this every physics frame with the
 # chassis x and applies drag (mud) or low grip (water).
 static func surface_at(x: float) -> int:
-	if x < FEAT_FIRST_X - 260.0:
+	if x < FEAT_FIRST_X - 600.0:
 		return SURF_NORMAL
 	var idx: int = int((x - FEAT_FIRST_X) / FEAT_SPACING)
 	for k in [idx - 1, idx, idx + 1]:
@@ -233,210 +221,39 @@ static func surface_at(x: float) -> int:
 	return SURF_NORMAL
 
 static func _feature_at(x: float) -> float:
-	if x < FEAT_FIRST_X - 260.0:
-		return 0.0
-	var idx: int = int((x - FEAT_FIRST_X) / FEAT_SPACING)
-	for k in [idx - 1, idx, idx + 1]:
-		if k < 0:
-			continue
-		var c: float = FEAT_FIRST_X + float(k) * FEAT_SPACING \
-			+ (_feat_hash(k * 7 + 3) - 0.5) * 500.0
-		var t: float = x - c
-		if t < -260.0 or t > 810.0:
-			continue # outside this feature's window (ramp rise -180, back ends 810; pothole 330)
-			continue # outside this feature's window (hill rise -300, back ends 650; pothole 330)
-		# FIXES5 v2: scale reaches 1.0 by c=1400, so the first feature
-		# (the one an 8 s run meets) is a full-depth 145 px cliff, not
-		# a 0.65-scale 58 px one.
-		var scale: float = clampf((c - 600.0) / 800.0, 0.85, 1.0)
-		# FIXES6: the slot after a big jump (k=6, 12, 18...) stays flat,
-		# and so do the TWO slots BEFORE one (k=3 AND k=4, 9 AND 10,
-		# 15 AND 16...) — the runway: the truck needs a long flat
-		# approach to SETTLE (not just build speed). With only one
-		# flat slot (k=4) the truck arrived at the k=11 ramp still
-		# porpoising off the k=9 kicker, launched weakly (0.57 s,
-		# nose-down 45 deg) and tumbled in the pit — the finish test
-		# stalled at 600.9 m. Two flat slots (3000 px / 100 m) let
-		# it settle to a clean ramp launch at every big jump.
-		if k > 0 and (k % 6 == 0 or k % 6 == 3 or k % 6 == 4):
-			return 0.0
-		# FIXES6: big-air jump (k % 6 == 5) — the flip jump. See the
-		# constants above. Heights scale with `scale` like the kicker.
-		if k % 6 == 5:
-			var bh: float = BIG_RAMP_H * scale
-			var bcorner: float = BIG_CORNER_D * scale
-			var bcliff: float = BIG_CLIFF_D * scale
-			var bpit: float = -bh + bcorner + bcliff # pit bottom (px below the approach level)
-			if t < -BIG_RAMP_LEN - BIG_CREST_LEN:
-				return 0.0
-			elif t < -BIG_CREST_LEN:
-				# Linear ramp up: the chassis tracks it and leaves the
-				# lip with real upward velocity. (A power-curve ramp
-				# was tried: its 31 deg lip shortened both flights —
-				# the car could not follow the steep lip.)
-				var bu: float = (t + BIG_RAMP_LEN + BIG_CREST_LEN) / BIG_RAMP_LEN
-				return -bh * bu
-			elif t < 0.0:
-				return -bh # flat crest
-			elif t < BIG_CORNER_LEN:
-				var bv: float = t / BIG_CORNER_LEN
-				return -bh + bcorner * bv
-			elif t < BIG_CORNER_LEN + BIG_CLIFF_LEN:
-				var bv2: float = (t - BIG_CORNER_LEN) / BIG_CLIFF_LEN
-				return -bh + bcorner + bcliff * bv2
-			elif t < BIG_CORNER_LEN + BIG_CLIFF_LEN + BIG_LAND_LEN:
-				# Flat pit bottom (500 px): the ground stays 82 px
-				# below the approach level, so the flight lasts
-				# ~1.0-1.4 s instead of the 0.73 s a 10 deg landing
-				# slope gave (the slope rose back toward the car).
-				return bpit
-			elif t < BIG_CORNER_LEN + BIG_CLIFF_LEN + BIG_LAND_LEN + BIG_BACK_LEN:
-				# Rise back to the baseline (~18 deg).
-				var bw: float = (t - BIG_CORNER_LEN - BIG_CLIFF_LEN - BIG_LAND_LEN) / BIG_BACK_LEN
-				return bpit * (1.0 - bw)
-			else:
-				return 0.0
-		var kind: int = _feature_kind(k)
-		if kind == KIND_WATER:
-			return 0.0 # water is flat — only the surface is slippery
-		if kind == KIND_MUD:
-			# Mud: a wide shallow dip (sine in, sine out). The truck
-			# sinks in and the controller's drag makes it struggle
-			# to climb out — a hard obstacle that never launches it.
-			# Size varies per slot (0.7x -> 1.5x wide).
-			var mhalf: float = MUD_HALF_LEN * _obstacle_size(k)
-			var md: float = MUD_D * scale
-			if t < -mhalf:
-				return 0.0
-			if t < 0.0:
-				var mu: float = (t + mhalf) / mhalf
-				return md * (1.0 - cos(PI * mu)) * 0.5
-			elif t < mhalf:
-				var mw: float = t / mhalf
-				return md * (1.0 + cos(PI * mw)) * 0.5
-			else:
-				return 0.0
-		if kind == KIND_BUMP:
-			# Speed bump: a low wide hump (sine up, sine down).
-			# It jolts the truck and costs speed, but it is far too
-			# low to launch it into a flip. Size varies per slot
-			# (0.7x -> 1.5x tall and wide).
-			var bhalf: float = BUMP_HALF_LEN * _obstacle_size(k)
-			var bh2: float = BUMP_H * _obstacle_size(k)
-			if t < -bhalf:
-				return 0.0
-			if t < 0.0:
-				var bu2: float = (t + bhalf) / bhalf
-				return -bh2 * sin(PI * bu2 * 0.5)
-			elif t < bhalf:
-				var bw2: float = t / bhalf
-				return -bh2 * cos(PI * bw2 * 0.5)
-			else:
-				return 0.0
-		if kind == KIND_KICKER:
-			# FIXES5 ramp v2 (see constants above): linear ramp, short flat
-			# crest, rounded corner, deep near-vertical cliff, landing
-			# downslope, rise back to the baseline. All heights scale
-			# with `scale` (0.85 -> 1.0); lengths are fixed.
-			# Proportional jump (2026-12-09): the ramp height varies
-			# per slot (25 -> 55 px) and the cliff is 1.5x the ramp,
-			# so a small kicker is a small hop and a large one is a
-			# big hop — the jump matches the obstacle size.
-			var ksize: float = _kicker_size(k)
-			var h: float = (25.0 + ksize * 30.0) * scale
-			var corner_d: float = RAMP_CORNER_D * scale
-			var cliff: float = h * 1.5
-			var land_drop: float = RAMP_LAND_LEN * 0.1763 * scale # tan(10 deg)
-			var back_h: float = cliff + corner_d + land_drop - h
-			if t < -RAMP_RISE_LEN - RAMP_CREST_LEN:
-				return 0.0
-			elif t < -RAMP_CREST_LEN:
-				# Linear ramp up (constant slope): the chassis tracks it
-				# and leaves the lip with real upward velocity instead
-				# of cutting a steepening corner.
-				var u: float = (t + RAMP_RISE_LEN + RAMP_CREST_LEN) / RAMP_RISE_LEN
-				return -h * u
-			elif t < 0.0:
-				return -h # flat crest: the car levels out, both wheels leave the lip together
-			elif t < RAMP_CORNER_LEN:
-				# Rounded corner: takes the sharpness off the lip so a
-				# slow vehicle's belly cannot catch it (same fix as the
-				# test-track jump's 20 px corner).
-				var v: float = t / RAMP_CORNER_LEN
-				return -h + corner_d * v
-			elif t < RAMP_CORNER_LEN + RAMP_CLIFF_LEN:
-				# Near-vertical cliff: the ground falls away faster than
-				# the car falls — this is what makes the flight.
-				var v2: float = (t - RAMP_CORNER_LEN) / RAMP_CLIFF_LEN
-				return -h + corner_d + cliff * v2
-			elif t < RAMP_CORNER_LEN + RAMP_CLIFF_LEN + RAMP_LAND_LEN:
-				# Landing downslope (10 deg): the car lands nose-down on
-				# ground that is still falling away, so the impact is
-				# gradual instead of a flat-floor slam.
-				var v3: float = (t - RAMP_CORNER_LEN - RAMP_CLIFF_LEN) / RAMP_LAND_LEN
-				return -h + corner_d + cliff + land_drop * v3
-			elif t < RAMP_CORNER_LEN + RAMP_CLIFF_LEN + RAMP_LAND_LEN + RAMP_BACK_LEN:
-				# Rise back to the baseline (~17 deg).
-				var w: float = (t - RAMP_CORNER_LEN - RAMP_CLIFF_LEN - RAMP_LAND_LEN) / RAMP_BACK_LEN
-				return back_h * (1.0 - w)
-			else:
-				return 0.0
-		else:
-			# Pothole: a smooth dip (sine in, sine out), gentle lips.
-			# (The shared window opens at -400 for the kicker rise;
-			# the pothole itself still starts at -260 — guard it here
-			# so the dip stays continuous at its edge.)
-			var d2: float = FEAT_POTHOLE_D * scale
-			if t < -260.0:
-				return 0.0
-			if t < 0.0:
-				var u2: float = (t + 260.0) / 260.0
-				return d2 * (1.0 - cos(PI * u2)) * 0.5
-			elif t < 330.0:
-				var w2: float = t / 330.0
-				return d2 * (1.0 + cos(PI * w2)) * 0.5
-			else:
-				return 0.0 # past the pothole window
-	return 0.0
+	var idx: int = int(floor((x - FEAT_FIRST_X) / FEAT_SPACING))
+	var result: float = 0.0
+	for k in range(maxi(0, idx - 1), idx + 2):
+		var c: float = FEAT_FIRST_X + float(k) * FEAT_SPACING + (_feat_hash(k * 7 + 3) - 0.5) * 500.0
+		var size: float = _obstacle_size(k)
+		var half: float = 180.0 * size
+		var h: float = -18.0 * size
+		match _feature_kind(k):
+			KIND_MUD:
+				half = MUD_HALF_LEN * size
+				h = 24.0 * size
+			KIND_WATER:
+				continue
+			KIND_POTHOLE:
+				half = 210.0 * size
+				h = 32.0 * size
+			KIND_KICKER:
+				half = 270.0 * size
+				h = -45.0 * size
+			KIND_BIGJUMP:
+				half = 420.0 * size
+				h = -105.0 * size
+		var u: float = absf(x - c) / half
+		if u < 1.0:
+			result += h * (1.0 + cos(PI * u)) * 0.5
+	return result
 
-# FIXES6: is the given x in a big-air jump's lip zone (ramp + corner +
-# cliff)? The vehicle controller skips the lip pitch-assist there —
-# the assist pitches the nose DOWN to lift the rear off a normal
-# kicker lip, but on the big jump the car leaves the ramp pitched
-# nose-UP (~22 deg) with its launch velocity, and the nose-down
-# assist would kill that launch and fight the flip.
 static func is_big_jump_lip(x: float) -> bool:
-	if x < FEAT_FIRST_X - 260.0:
-		return false
-	var idx: int = int((x - FEAT_FIRST_X) / FEAT_SPACING)
-	for k in [idx - 1, idx, idx + 1]:
-		if k < 0 or k % 6 != 5:
-			continue
-		var c: float = FEAT_FIRST_X + float(k) * FEAT_SPACING \
-			+ (_feat_hash(k * 7 + 3) - 0.5) * 500.0
-		var t: float = x - c
-		if t >= -BIG_RAMP_LEN - BIG_CREST_LEN and t <= BIG_CORNER_LEN + BIG_CLIFF_LEN:
-			return true
-	return false
+	return is_big_jump(x)
 
-# FIXES6: is the given x anywhere in a big-air jump's window (ramp
-# through rise-back)? The vehicle controller uses it to apply the big
-# flip boost (96x) ONLY over a big jump; ordinary kickers keep the
-# FIXES5 8x, so the truck cannot flip on a normal jump.
 static func is_big_jump(x: float) -> bool:
-	if x < FEAT_FIRST_X - 260.0:
-		return false
-	var idx: int = int((x - FEAT_FIRST_X) / FEAT_SPACING)
-	for k in [idx - 1, idx, idx + 1]:
-		if k < 0 or k % 6 != 5:
-			continue
-		var c: float = FEAT_FIRST_X + float(k) * FEAT_SPACING \
-			+ (_feat_hash(k * 7 + 3) - 0.5) * 500.0
-		var t: float = x - c
-		if t >= -BIG_RAMP_LEN - BIG_CREST_LEN \
-			and t <= BIG_CORNER_LEN + BIG_CLIFF_LEN + BIG_LAND_LEN + BIG_BACK_LEN:
-			return true
-	return false
+	var k: int = int(round((x - FEAT_FIRST_X) / FEAT_SPACING))
+	return k >= 0 and _feature_kind(k) == KIND_BIGJUMP
 
 func _ready() -> void:
 	_build_terrain()
@@ -463,7 +280,7 @@ func _build_surface_patches() -> void:
 			pts.append(Vector2(px, ground_y(px) - 2.0))
 		for i in range(n, -1, -1):
 			var px2: float = c - half + 2.0 * half * float(i) / float(n)
-			pts.append(Vector2(px2, ground_y(px2) + 10.0))
+			pts.append(Vector2(px2, ground_y(px2) + 20.0))
 		var patch := Polygon2D.new()
 		patch.polygon = pts
 		if kind == KIND_MUD:
