@@ -23,7 +23,7 @@ extends Node2D
 # ------------------------------------------------------------------
 const T_CHASSIS_KG := 3.2
 const T_WHEEL_KG := 0.67
-const T_TORQUE := 35.0          # N*m  rear motor max torque, a modest launch/acceleration boost
+const T_TORQUE := 48.0          # N*m  rear motor max torque, a modest launch/acceleration boost
 const T_TOP_SPEED_MS := 12.0    # m/s  brisker cruising speed without changing world time
 const T_ACCEL := 82.0           # rad/s^2  quicker throttle response
 const T_BRAKE_TORQUE := 40.0    # N*m  both wheels
@@ -49,7 +49,7 @@ const FLIP_LEVEL_AT := 6.196     # 355 deg — PD levelling engages past here. S
 const FLIP_LEVEL_KP_PER_I := 31.5
 const FLIP_LEVEL_KD_PER_I := 2.0
 const FLIP_LEVEL_MAX_PER_I := 59.0
-const T_GRAVITY := 19.0         # m/s^2
+const T_GRAVITY := 15.0         # m/s^2
 const T_FRICTION := 1.1
 const T_SUS_HZ := 3.6           # suspension frequency
 const T_SUS_ZETA := 0.95        # suspension damping ratio
@@ -382,35 +382,40 @@ func _physics_process(dt: float) -> void:
 	var resistance := 0.0
 	match surface:
 		TerrainGenerator.SURF_MUD:
-			limit *= 0.24
-			resistance = 3.0
-			if want_gas: tr *= 0.78
+			limit *= 0.40
+			resistance = 1.8
+			if want_gas: tr *= 0.95
 		TerrainGenerator.SURF_SAND:
-			limit *= 0.32
-			resistance = 2.4
-			if want_gas: tr *= 0.85
+			limit *= 0.48
+			resistance = 1.6
+			if want_gas: tr *= 0.95
 		TerrainGenerator.SURF_WATER:
-			limit *= 0.42
+			limit *= 0.55
 			resistance = 2.0
-			if want_gas: tr *= 0.72
+			if want_gas: tr *= 0.90
 		TerrainGenerator.SURF_ROCK:
-			limit *= 0.38
-			resistance = 2.8
+			limit *= 0.60
+			resistance = 1.5
 	if resistance > 0.0 and speed > limit:
 		var excess: float = speed - limit
 		var dv: float = minf(excess, excess * resistance * dt)
 		for body in [chassis, rear_wheel, front_wheel]:
 			body.apply_central_impulse(Vector2(-signf(chassis.linear_velocity.x) * dv * body.mass, 0.0))
 		if want_gas:
-			tr *= clampf(limit / maxf(speed, 1.0), 0.15, 1.0)
+			tr *= clampf(limit / maxf(speed, 1.0), 0.65, 1.0)
 	# Follow the local road pitch while either tyre is in contact.
 	if not airborne:
 		var x: float = chassis.global_position.x
 		var slope: float = atan2(TerrainGenerator.ground_y(x + 100.0) - TerrainGenerator.ground_y(x - 100.0), 200.0)
 		var error: float = wrapf(slope - chassis.rotation, -PI, PI)
 		chassis.apply_torque(_chassis_inertia * clampf(error * 9.0 - chassis.angular_velocity * 4.0, -8.0, 8.0))
+	# Low-speed traction recovery: front axle assists only when struggling.
+	if not airborne and (want_gas or reverse) and speed < 120.0:
+		var assist: float = 1.0 - speed / 120.0
+		_motor(front_wheel, _mot, tr * 0.45 * assist, dt, 0.0)
+	else:
+		_motor(front_wheel, 0.0, tf, dt, reaction)
 	_motor(rear_wheel, _mot, tr, dt, reaction)
-	_motor(front_wheel, 0.0, tf, dt, reaction)
 
 	# Manual pitch control — Hill Climb style (v1.6, kept exactly as
 	# خالد asked): the pedals steer the truck in the air, on ANY jump.

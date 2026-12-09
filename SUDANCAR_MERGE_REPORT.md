@@ -586,3 +586,22 @@ Validation: autotest 99.4 m / 16 (was 251.8 m).
 FINISH TEST FAILS: 125.9 m in 300 s — the game cannot be finished
 with this tuning. Uploaded as-is on his explicit order after the
 failure was shown to him. NO APK BUILT from this code.
+
+## 2026-12-09 — balanced challenge 3 (his zip, build-20 code)
+
+His zip `sudancar_balanced_challenge_3_qwtc.zip` («طيب ارفع دا»):
+balances hard challenge 2 so the game is hard but finishable.
+Terrain: hill multiplier 1.65 -> 1.05, difficulty ramp
+0.70+0.50 -> 0.75+0.25 (max 1.00), feature half-width
+285 + 45*hash (wider), depths reduced: mud 85 -> 38, water
+45 -> 20, pothole 145 -> 120, hill 190 -> 100, sand 65 -> 30,
+rock 32 -> 12, bridge 55 -> 30, kicker 55 -> 42. Vehicle:
+torque 35 -> 48, gravity 19 -> 15, surface resistance softened
+(mud limit 24% -> 40% / resistance 3.0 -> 1.8 / gas 0.78 -> 0.95,
+sand 32% -> 48% / 2.4 -> 1.6, water 42% -> 55%, rock 38% -> 60%
+/ 2.8 -> 1.5), torque clamp floor 0.15 -> 0.65, plus low-speed
+front traction assist (front wheel gets 45% of rear torque when
+grounded, gassing and slower than 120 px/s). Fuel changes from
+hard challenge 2 kept (drain 0.9, cans every 300 m).
+Validation: autotest 131.4 m / 27 (was 99.4 m); finish test
+PASS — reached 3000.5 m / 837 coins. The game is finishable again.

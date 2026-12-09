@@ -76,7 +76,7 @@ static func ground_y(x: float) -> float:
 		factor = 0.65
 	elif environment_id == "desert":
 		factor = 1.05
-	return y * blend * factor * 1.65 + _feature_at(x)
+	return y * blend * factor * 1.05 + _feature_at(x)
 
 # FIXES2 — discrete road features (HCR jumps + potholes).
 # Before this fix the street's crests needed only 17-143 px/s^2 of
@@ -212,10 +212,10 @@ static func _center(k: int) -> float:
 	return FEAT_FIRST_X + float(k) * FEAT_SPACING + (_feat_hash(k * 7 + 3) - 0.5) * 100.0
 
 static func _difficulty(k: int) -> float:
-	return 0.70 + 0.50 * clampf(float(k) / 100.0, 0.0, 1.0)
+	return 0.75 + 0.25 * clampf(float(k) / 100.0, 0.0, 1.0)
 
 static func _half(k: int) -> float:
-	return minf(335.0, (220.0 + 75.0 * _feat_hash(k * 19 + 11)) * _difficulty(k))
+	return 285.0 + 45.0 * _feat_hash(k * 19 + 11)
 
 static func surface_at(x: float) -> int:
 	var idx: int = int(round((x - FEAT_FIRST_X) / FEAT_SPACING))
@@ -239,15 +239,15 @@ static func _feature_at(x: float) -> float:
 		var envelope: float = (1.0 + cos(PI * u)) * 0.5
 		var d: float = _difficulty(k) * (0.85 + 0.30 * _feat_hash(k * 13 + 2))
 		match _feature_kind(k):
-			KIND_MUD: result += 85.0 * d * envelope
-			KIND_WATER: result += 45.0 * d * envelope
-			KIND_POTHOLE: result += 145.0 * d * envelope
-			KIND_HILL: result -= 190.0 * d * envelope
-			KIND_SAND: result += 65.0 * d * envelope
-			KIND_ROCK: result -= 32.0 * d * envelope * (0.55 + 0.45 * cos(u * PI * 4.0))
-			KIND_BRIDGE: result -= 55.0 * d * envelope + 9.0 * envelope * cos(u * PI * 8.0)
-			KIND_KICKER: result -= 55.0 * d * envelope
-			_: result -= 48.0 * d * envelope
+			KIND_MUD: result += 38.0 * d * envelope
+			KIND_WATER: result += 20.0 * d * envelope
+			KIND_POTHOLE: result += 120.0 * d * envelope
+			KIND_HILL: result -= 100.0 * d * envelope
+			KIND_SAND: result += 30.0 * d * envelope
+			KIND_ROCK: result -= 12.0 * d * envelope * (0.55 + 0.45 * cos(u * PI * 4.0))
+			KIND_BRIDGE: result -= 30.0 * d * envelope + 3.0 * envelope * cos(u * PI * 8.0)
+			KIND_KICKER: result -= 42.0 * d * envelope
+			_: result -= 24.0 * d * envelope
 	return result
 
 static func is_big_jump_lip(x: float) -> bool:

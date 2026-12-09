@@ -1,0 +1,1 @@
+Balanced challenge: wider obstacles, reduced depths, low-speed front traction assist, preserved obstacle spacing. Static geometry check only; Godot runtime not available.
