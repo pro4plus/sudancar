@@ -33,13 +33,17 @@ func _ready() -> void:
 	bg.add_child(layer)
 	for i in CHUNKS:
 		var path := "res://assets/env_bg/%s/%s_%02d.png" % [env_id, env_id, i]
-		# Load at runtime (ImageTexture) instead of load(): the
-		# sandbox Godot import does not pick up new PNGs, and this
-		# also works from the exported .pck (the PNGs ship as files).
-		var img := Image.load_from_file(path)
-		if img == null:
-			continue
-		var tex := ImageTexture.create_from_image(img)
+		# Primary: the imported texture (works in the exported APK,
+		# where CI imports the PNGs to .ctex). Fallback: raw PNG via
+		# ImageTexture (the sandbox Godot does not import new PNGs,
+		# so load() finds nothing there — this path is only for
+		# local testing).
+		var tex: Texture2D = load(path)
+		if tex == null:
+			var img := Image.load_from_file(path)
+			if img == null:
+				continue
+			tex = ImageTexture.create_from_image(img)
 		var spr := Sprite2D.new()
 		spr.texture = tex
 		# Sprite is centred: x = chunk centre, y = 360 so the strip
