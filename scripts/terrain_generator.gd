@@ -76,7 +76,7 @@ static func ground_y(x: float) -> float:
 		factor = 0.65
 	elif environment_id == "desert":
 		factor = 1.05
-	return (y * blend + _feature_at(x) * 0.75) * factor
+	return y * blend * factor * 1.65 + _feature_at(x)
 
 # FIXES2 — discrete road features (HCR jumps + potholes).
 # Before this fix the street's crests needed only 17-143 px/s^2 of
@@ -94,7 +94,7 @@ static func ground_y(x: float) -> float:
 # the road stays gentle. Windows never overlap (kicker reaches 480 px
 # past its centre, min centre gap 1000 px). Same ground_y in both environments.
 const FEAT_FIRST_X := 1400.0 # first feature centre (~47 m)
-const FEAT_SPACING := 950.0 # ~40 m between features (was 1500/~50 m — his «اضف عقبات اكثر», 2026-12-09: more obstacles, closer together)
+const FEAT_SPACING := 780.0 # ~40 m between features (was 1500/~50 m — his «اضف عقبات اكثر», 2026-12-09: more obstacles, closer together)
 # FIXES5 — TRUE RAMP KICKER v2 + LIP ASSIST (best air). The v3 hill
 # (0.14 s) and v4 kicker (0.02 s) underperformed; the cliff ramp is
 # the only shape that defeats the wheels' ground-tracking: the front
@@ -123,8 +123,8 @@ const FEAT_POTHOLE_D := 35.0 # pothole depth (px) — was 25 (his «خلها ص�
 # controller asks surface_at(x) and applies drag (mud) or low grip
 # (water). The height shape is a shallow dip (mud) or flat (water).
 const MUD_D := 18.0 # mud dip depth (px) — shallow, the truck sinks in
-const MUD_HALF_LEN := 200.0 # mud patch half-length (px) — 400 px wide
-const WATER_HALF_LEN := 175.0 # water puddle half-length (px) — 350 px wide, flat
+const MUD_HALF_LEN := 270.0 # mud patch half-length (px) — 400 px wide
+const WATER_HALF_LEN := 240.0 # water puddle half-length (px) — 350 px wide, flat
 const BUMP_H := 22.0 # speed bump height (px) — low hump, jolts but does not launch
 const BUMP_HALF_LEN := 80.0 # speed bump half-length (px) — 160 px wide
 # Feature kinds (returned by _feature_kind). Dirt envs (omdurman,
@@ -140,6 +140,12 @@ const KIND_BIGJUMP := 6
 const SURF_NORMAL := 0
 const SURF_MUD := 1
 const SURF_WATER := 2
+const SURF_SAND := 3
+const SURF_ROCK := 4
+const KIND_SAND := 7
+const KIND_ROCK := 8
+const KIND_HILL := 9
+const KIND_BRIDGE := 10
 
 # FIXES6 — BIG-AIR JUMP (flip jump). Every 6th feature (k % 6 == 5,
 # first at k=5, centre ~8900 px / ~297 m) is a bigger ramp with a long
@@ -192,60 +198,56 @@ static func _obstacle_size(k: int) -> float:
 # by hash: kicker 20%, pothole 30%, mud/water 20%, bump/deep-pothole
 # 30%. Dirt envs get mud, asphalt envs get water + speed bumps.
 static func _feature_kind(k: int) -> int:
-	var dirt: bool = environment_id == "omdurman" or environment_id == "desert"
-	match k % 8:
-		0, 4: return KIND_BUMP
-		1, 5: return KIND_MUD if dirt else KIND_WATER
-		2, 6: return KIND_POTHOLE
-		3: return KIND_KICKER
-		_: return KIND_BIGJUMP if k % 24 == 23 else KIND_BUMP
+	match k % 12:
+		0: return KIND_BUMP
+		1, 8: return KIND_MUD if _is_dirt_road() else KIND_WATER
+		2, 9: return KIND_POTHOLE
+		3, 10: return KIND_HILL
+		4, 11: return KIND_ROCK
+		5: return KIND_SAND
+		6: return KIND_BRIDGE
+		_: return KIND_KICKER
 
-# 2026-12-09 — surface at x: SURF_MUD / SURF_WATER / SURF_NORMAL.
-# The vehicle controller calls this every physics frame with the
-# chassis x and applies drag (mud) or low grip (water).
+static func _center(k: int) -> float:
+	return FEAT_FIRST_X + float(k) * FEAT_SPACING + (_feat_hash(k * 7 + 3) - 0.5) * 100.0
+
+static func _difficulty(k: int) -> float:
+	return 0.70 + 0.50 * clampf(float(k) / 100.0, 0.0, 1.0)
+
+static func _half(k: int) -> float:
+	return minf(335.0, (220.0 + 75.0 * _feat_hash(k * 19 + 11)) * _difficulty(k))
+
 static func surface_at(x: float) -> int:
-	if x < FEAT_FIRST_X - 600.0:
-		return SURF_NORMAL
-	var idx: int = int((x - FEAT_FIRST_X) / FEAT_SPACING)
-	for k in [idx - 1, idx, idx + 1]:
-		if k < 0:
+	var idx: int = int(round((x - FEAT_FIRST_X) / FEAT_SPACING))
+	for k in range(maxi(0, idx - 1), idx + 2):
+		if absf(x - _center(k)) > _half(k):
 			continue
-		var kind: int = _feature_kind(k)
-		if kind != KIND_MUD and kind != KIND_WATER:
-			continue
-		var c: float = FEAT_FIRST_X + float(k) * FEAT_SPACING \
-			+ (_feat_hash(k * 7 + 3) - 0.5) * 500.0
-		var half: float = (MUD_HALF_LEN if kind == KIND_MUD else WATER_HALF_LEN) * _obstacle_size(k)
-		if x >= c - half and x <= c + half:
-			return SURF_MUD if kind == KIND_MUD else SURF_WATER
+		match _feature_kind(k):
+			KIND_MUD: return SURF_MUD
+			KIND_WATER: return SURF_WATER
+			KIND_SAND: return SURF_SAND
+			KIND_ROCK, KIND_BRIDGE, KIND_BUMP, KIND_POTHOLE: return SURF_ROCK
 	return SURF_NORMAL
 
 static func _feature_at(x: float) -> float:
-	var idx: int = int(floor((x - FEAT_FIRST_X) / FEAT_SPACING))
-	var result: float = 0.0
+	var idx: int = int(round((x - FEAT_FIRST_X) / FEAT_SPACING))
+	var result := 0.0
 	for k in range(maxi(0, idx - 1), idx + 2):
-		var c: float = FEAT_FIRST_X + float(k) * FEAT_SPACING + (_feat_hash(k * 7 + 3) - 0.5) * 500.0
-		var size: float = _obstacle_size(k)
-		var half: float = 180.0 * size
-		var h: float = -18.0 * size
+		var u: float = (x - _center(k)) / _half(k)
+		if absf(u) >= 1.0:
+			continue
+		var envelope: float = (1.0 + cos(PI * u)) * 0.5
+		var d: float = _difficulty(k) * (0.85 + 0.30 * _feat_hash(k * 13 + 2))
 		match _feature_kind(k):
-			KIND_MUD:
-				half = MUD_HALF_LEN * size
-				h = 24.0 * size
-			KIND_WATER:
-				continue
-			KIND_POTHOLE:
-				half = 210.0 * size
-				h = 32.0 * size
-			KIND_KICKER:
-				half = 270.0 * size
-				h = -45.0 * size
-			KIND_BIGJUMP:
-				half = 420.0 * size
-				h = -105.0 * size
-		var u: float = absf(x - c) / half
-		if u < 1.0:
-			result += h * (1.0 + cos(PI * u)) * 0.5
+			KIND_MUD: result += 85.0 * d * envelope
+			KIND_WATER: result += 45.0 * d * envelope
+			KIND_POTHOLE: result += 145.0 * d * envelope
+			KIND_HILL: result -= 190.0 * d * envelope
+			KIND_SAND: result += 65.0 * d * envelope
+			KIND_ROCK: result -= 32.0 * d * envelope * (0.55 + 0.45 * cos(u * PI * 4.0))
+			KIND_BRIDGE: result -= 55.0 * d * envelope + 9.0 * envelope * cos(u * PI * 8.0)
+			KIND_KICKER: result -= 55.0 * d * envelope
+			_: result -= 48.0 * d * envelope
 	return result
 
 static func is_big_jump_lip(x: float) -> bool:
@@ -268,11 +270,10 @@ func _build_surface_patches() -> void:
 	var max_k: int = int((X_END - FEAT_FIRST_X) / FEAT_SPACING)
 	for k in range(max_k + 1):
 		var kind: int = _feature_kind(k)
-		if kind != KIND_MUD and kind != KIND_WATER:
+		if kind not in [KIND_MUD, KIND_WATER, KIND_SAND, KIND_ROCK, KIND_BRIDGE]:
 			continue
-		var c: float = FEAT_FIRST_X + float(k) * FEAT_SPACING \
-			+ (_feat_hash(k * 7 + 3) - 0.5) * 500.0
-		var half: float = (MUD_HALF_LEN if kind == KIND_MUD else WATER_HALF_LEN) * _obstacle_size(k)
+		var c: float = _center(k)
+		var half: float = _half(k)
 		var pts := PackedVector2Array()
 		var n: int = 24
 		for i in range(n + 1):
@@ -285,8 +286,14 @@ func _build_surface_patches() -> void:
 		patch.polygon = pts
 		if kind == KIND_MUD:
 			patch.color = Color(0.23, 0.14, 0.07, 0.92) # dark wet mud
+		elif kind == KIND_WATER:
+			patch.color = Color(0.20, 0.45, 0.75, 0.75)
+		elif kind == KIND_SAND:
+			patch.color = Color("e6c080")
+		elif kind == KIND_BRIDGE:
+			patch.color = Color("80502e")
 		else:
-			patch.color = Color(0.20, 0.45, 0.75, 0.75) # blue water puddle
+			patch.color = Color("77716b")
 		add_child(patch)
 
 # FIXES2 — finish line at FINISH_X_PX (3000 m): a checkered strip on

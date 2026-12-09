@@ -27,7 +27,7 @@ const COIN_SPACING := 1500.0 # px between coin groups (~50 m)
 # coin of the 9-coin arc sits 95+72=167 px above the crest ground, i.e.
 # 61 px above the truck centre — inside the 75 px pickup radius even
 # when the truck stays grounded over the crest.
-const FUEL_DISTANCES_M := [300.0, 750.0, 1200.0, 1650.0, 2100.0, 2550.0]
+const FUEL_DISTANCES_M := [250.0, 550.0, 850.0, 1150.0, 1450.0, 1750.0, 2050.0, 2350.0, 2650.0, 2850.0]
 
 var coins_collected := 0
 

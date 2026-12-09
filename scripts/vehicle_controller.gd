@@ -24,7 +24,7 @@ extends Node2D
 const T_CHASSIS_KG := 3.2
 const T_WHEEL_KG := 0.67
 const T_TORQUE := 35.0          # N*m  rear motor max torque, a modest launch/acceleration boost
-const T_TOP_SPEED_MS := 17.0    # m/s  brisker cruising speed without changing world time
+const T_TOP_SPEED_MS := 12.0    # m/s  brisker cruising speed without changing world time
 const T_ACCEL := 82.0           # rad/s^2  quicker throttle response
 const T_BRAKE_TORQUE := 40.0    # N*m  both wheels
 const T_COAST_TORQUE := 0.8     # N*m  engine drag when no pedal
@@ -375,18 +375,34 @@ func _physics_process(dt: float) -> void:
 	# heavy drag + weak engine, so the truck struggles to climb out.
 	# Water (asphalt): the tyres slip, so the drive torque drops and
 	# the truck slides instead of gripping. Only on the ground.
-	if not airborne:
-		var surface: int = TerrainGenerator.surface_at(chassis.global_position.x)
-		if surface == TerrainGenerator.SURF_MUD:
-			tr *= 0.45
-			tf *= 0.45
-			# Drag: a force opposing the chassis velocity, so the
-			# truck slows in the mud even with the gas held.
-			var drag: Vector2 = -chassis.linear_velocity * chassis.mass * 0.9 * dt
-			chassis.apply_central_impulse(drag)
-		elif surface == TerrainGenerator.SURF_WATER:
-			tr *= 0.55
-			tf *= 0.55
+	# Progressive resistance applies across the entire obstacle, including short hops.
+	var surface: int = TerrainGenerator.surface_at(chassis.global_position.x)
+	var speed: float = absf(chassis.linear_velocity.x)
+	var limit: float = max_speed_px * 0.70
+	var resistance := 0.0
+	match surface:
+		TerrainGenerator.SURF_MUD:
+			limit *= 0.24
+			resistance = 3.0
+			if want_gas: tr *= 0.78
+		TerrainGenerator.SURF_SAND:
+			limit *= 0.32
+			resistance = 2.4
+			if want_gas: tr *= 0.85
+		TerrainGenerator.SURF_WATER:
+			limit *= 0.42
+			resistance = 2.0
+			if want_gas: tr *= 0.72
+		TerrainGenerator.SURF_ROCK:
+			limit *= 0.38
+			resistance = 2.8
+	if resistance > 0.0 and speed > limit:
+		var excess: float = speed - limit
+		var dv: float = minf(excess, excess * resistance * dt)
+		for body in [chassis, rear_wheel, front_wheel]:
+			body.apply_central_impulse(Vector2(-signf(chassis.linear_velocity.x) * dv * body.mass, 0.0))
+		if want_gas:
+			tr *= clampf(limit / maxf(speed, 1.0), 0.15, 1.0)
 	# Follow the local road pitch while either tyre is in contact.
 	if not airborne:
 		var x: float = chassis.global_position.x

@@ -566,3 +566,23 @@ FLIP BROKEN: air spin 0.85 rotates the truck only 5 deg in a
 1.0 s flight (need 360 deg) — the full 360 flip cannot complete.
 The flip is a core feature; this needs his decision before a
 build is delivered.
+
+## 2026-12-09 — hard challenge 2 (his zip, build-19 code)
+
+His zip `sudancar_hard_challenge_2_1wd3.zip` («ارفع التعديل دا»,
+then «ارفعها زي ما هي» after the finish-test failure was reported):
+harder driving on top of stability update 1. Terrain: hills 1.65x
+taller (`y * blend * factor * 1.65`, features full strength),
+feature spacing 950 -> 780 px, mud 200 -> 270 px half-length,
+water 175 -> 240 px, new kinds SAND (7), ROCK (8), HILL (9),
+BRIDGE (10) with new surfaces SURF_SAND (3), SURF_ROCK (4),
+feature mix by `k % 12`, difficulty ramps with distance
+(`0.70 + 0.50 * min(k/100, 1)`). Vehicle: top speed 17 -> 12 m/s,
+progressive surface resistance (mud limit 24% + resistance 3.0,
+sand 32% / 2.4, water 42% / 2.0, rock 38% / 2.8) applying even
+in short hops. Fuel eased to compensate: drain base 1.6 -> 0.9,
+gas 2.4 -> 1.5, cans every 300 m (10 cans) instead of every 450 m.
+Validation: autotest 99.4 m / 16 (was 251.8 m).
+FINISH TEST FAILS: 125.9 m in 300 s — the game cannot be finished
+with this tuning. Uploaded as-is on his explicit order after the
+failure was shown to him. NO APK BUILT from this code.

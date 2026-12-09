@@ -21,8 +21,8 @@ func _spawn_pos() -> Vector2:
 # + 0.4/s climbing. Full gas on the flat: 2.2/s -> ~45 s -> ~540 m.
 # First fuel can is at 300 m, then every 450 m — reachable before empty.
 # Stage 4: tank capacity grows with the fuel upgrade (+25/level, max 225).
-const FUEL_DRAIN_BASE := 1.6
-const FUEL_DRAIN_GAS := 2.4
+const FUEL_DRAIN_BASE := 0.9
+const FUEL_DRAIN_GAS := 1.5
 const FUEL_DRAIN_CLIMB := 0.8
 # FIXES2 — finish line: 3000 m (TerrainGenerator.FINISH_X_PX = 90000 px).
 # The road is ~3020 m long; the last fuel can is at 2550 m and a full
