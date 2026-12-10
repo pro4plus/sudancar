@@ -13,6 +13,8 @@ extends Node2D
 var _rear: CPUParticles2D
 var _front: CPUParticles2D
 var _burst: CPUParticles2D
+var _impact: CPUParticles2D # build-28 rock-hit dust/sparks
+var _exhaust: CPUParticles2D # build-28 exhaust puffs while gassing
 var _dirt_mult := 1.0
 var _rear_level := -1 # quantized emission level, so `amount` is only
 	# reassigned when the level actually changes
@@ -26,9 +28,29 @@ func _ready() -> void:
 	_burst.one_shot = true
 	_burst.explosiveness = 0.9
 	_burst.emitting = false
+	_impact = _make_emitter(tex, 16, 0.45, Vector2(0, -1), 80.0)
+	_impact.one_shot = true
+	_impact.explosiveness = 0.95
+	_impact.emitting = false
+	_impact.color = Color(0.72, 0.62, 0.48, 0.85)
+	_impact.initial_velocity_min = 90.0
+	_impact.initial_velocity_max = 240.0
+	_impact.gravity = Vector2(0, 260)
+	_impact.scale_amount_min = 0.35
+	_impact.scale_amount_max = 0.9
+	_exhaust = _make_emitter(tex, 12, 0.75, Vector2(-1, 0.18), 18.0)
+	_exhaust.emitting = false
+	_exhaust.color = Color(0.55, 0.57, 0.60, 0.42)
+	_exhaust.initial_velocity_min = 45.0
+	_exhaust.initial_velocity_max = 95.0
+	_exhaust.gravity = Vector2(0, -35)
+	_exhaust.scale_amount_min = 0.45
+	_exhaust.scale_amount_max = 1.15
 	add_child(_rear)
 	add_child(_front)
 	add_child(_burst)
+	add_child(_impact)
+	add_child(_exhaust)
 
 
 func setup(dirt: bool) -> void:
@@ -115,3 +137,20 @@ func burst_at(pos: Vector2, strength: float) -> void:
 	_burst.position = pos
 	_burst.amount = clampi(int(18.0 * strength), 4, 18)
 	_burst.restart()
+
+
+# Build-28: gritty burst where the car strikes a rock.
+func impact_at(pos: Vector2, strength: float) -> void:
+	_impact.position = pos
+	_impact.amount = clampi(int(6.0 + 14.0 * clampf(strength, 0.0, 1.0)), 6, 20)
+	_impact.restart()
+
+
+# Build-28: exhaust puffs from the tailpipe while gassing. The emitter
+# rotates with the chassis so puffs trail backwards on slopes/flips.
+func update_exhaust(pos: Vector2, rot: float, gassing: bool, speed_frac: float) -> void:
+	_exhaust.position = pos
+	_exhaust.rotation = rot
+	_exhaust.emitting = gassing
+	if gassing:
+		_exhaust.amount = clampi(int(6.0 + 10.0 * clampf(speed_frac, 0.0, 1.0)), 6, 16)

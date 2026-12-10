@@ -34,17 +34,17 @@ const REAR_WHEEL_TEXTURE := "res://vehicles/hilux83/sprites/hilux83_rear_wheel.p
 # front crown (1990, 437); pivot_y = crown + wheel radius gives
 # (600, 613)/(1990, 622), within 2 px (the arch outline thickness) of
 # the 81's verified pivots below, which are kept. Wheel radius 185 px.
-const BODY_SCALE := 0.43302 # on-screen length ~417 px, like the Hilux 81
-const BODY_SIZE := Vector2(963, 298) # px in the source PNG
+const BODY_SCALE := 0.43145 # build-28 new art: scale preserves current wheelbase
+const BODY_SIZE := Vector2(955, 309) # build-28 cropped body PNG
 # Wheel pivots in body-image pixels (origin top-left).
-const REAR_PIVOT_PX := Vector2(224, 290) # rear wheel-arch centre
-const FRONT_PIVOT_PX := Vector2(788, 290) # front wheel-arch centre
-const WHEEL_RADIUS_PX := 92.0
-const WHEEL_TEXTURE_RADIUS_PX := 254.0 # Hilux wheel PNG is 512x512, tyre radius ~254
+const REAR_PIVOT_PX := Vector2(230.0, 303.0) # build-28 measured arch centre
+const FRONT_PIVOT_PX := Vector2(796.0, 303.0) # build-28 measured arch centre
+const WHEEL_RADIUS_PX := 92.25 # build-28: game radius 39.8 px
+const WHEEL_TEXTURE_RADIUS_PX := 114.25 # build-28 wheel PNG 234x234, tyre radius ~114.2
 
 const WHEEL_RADIUS := WHEEL_RADIUS_PX * BODY_SCALE # 39.8 px in game units
 const WHEEL_SPRITE_SCALE := BODY_SCALE * WHEEL_RADIUS_PX / WHEEL_TEXTURE_RADIUS_PX # ~0.1311
-const WHEELBASE_PX := 244.2 # distance between pivots in game units
+const WHEELBASE_PX := 244.2 # build-28, preserved from previous art
 
 # --- Physics: small deltas from the Hilux 81, not a new vehicle -----------
 # Newest of the four: lightest chassis, a touch more torque, highest top

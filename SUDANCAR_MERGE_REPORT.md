@@ -930,3 +930,76 @@ further apart. This supersedes the build-23 flip cancellation.
 - Temporary test instrumentation removed; `test_finish_mod` restored
   to `fuel_max = 100000.0`; grep verified no TEMP-BUILD27 /
   _temp_build27 / FUEL-CAN markers remain.
+
+## Build-28 — new vehicle art, rock-hit sound, polish (2026-12-10)
+
+- New vehicle art from his zip («السيارات دي افضل»): each 1024x1024
+  PNG split into body (top) and wheel (bottom); magenta chroma key
+  removed/despilled on antialiased edges; bodies cropped tightly;
+  wheels centred on square canvases. Mapping: 01 minivan -> bluevan
+  (أمجاد), 02 Starex -> hyundai (كريز), 03 Rosa -> rosa, 04 Bedford
+  -> lorry, 05 orange/red Hilux -> hilux (81), 07 red swoosh ->
+  hilux80 slot (displayed 82), 08 Hilux 1982 -> hilux82 slot, 06
+  black Hilux -> hilux83 slot (displayed 80), 09 Hilux 2005 ->
+  hilux84 slot. Names/prices/IDs unchanged.
+- Geometry measured from the arch centres; BODY_SCALE chosen per
+  vehicle to preserve the previous wheelbase exactly, and
+  WHEEL_RADIUS_PX set to preserve the previous game wheel radius
+  (bluevan 32.4, hyundai 32.0, rosa 28.0, Hiluxes 37.9-40.9 px;
+  lorry capped at 39.9 px instead of the old oversized 47.5 px so
+  the tyre fits its arch). Mass, torque, suspension, friction and
+  collision rects unchanged. Body sprite now draws over the wheels
+  (gameplay + garage/menu display) so tyre tops stay tucked inside
+  the arches, including the shallow van/bus/lorry arches. Verified
+  visually: composite of all 9 vehicles, Hilux brake screenshot
+  (nose-down, wheels in arches) and bluevan gas screenshot.
+- Rock collision sound (his order): synthesized `audio/rock_hit.wav`
+  (filtered noise burst + low thump + faint clank, 0.30 s). HCR
+  boulders are in group `hcr_rocks`; main detects NEW chassis/wheel
+  contact with a rock, plays the sound with volume/pitch scaled by
+  impact speed, throttled to one per 120 ms and only above
+  110 px/s impact. Verified live in a drive-to-320 m run:
+  [ROCK-HIT] at 213.3 m (impact 638), 220.1 m (700), 262.7 m (694).
+- Extra polish (visual/audio only): gritty impact dust burst at the
+  rock contact point, small camera shake on rock hits scaled by
+  impact (reusing the existing shake), and grey exhaust puffs from
+  the tailpipe while gassing (rate with speed, rotates with chassis).
+- NOT changed: HCR terrain/mode, fuel drain, can grid, lean, droop
+  clamp, menu/UI, Arabic PNGs, version 1.6/code 6, buildings +80.
+  No finish/fuel test, by his standing instruction.
+- Validation: autotest only — **205.9 m / 38 coins, fuel 66%**;
+  AIR-TEST airborne events 21, max_air 2.12 s, total_air 2.94 s,
+  max_air_rot 68 deg, flips=0. Brake test: 67.6 m, rot 8.8 deg
+  (nose-down lean), wheels tucked. No crashes/script errors.
+- Binary files changed (browser upload required; text push cannot
+  carry them): `audio/rock_hit.wav` plus these 30 PNGs:
+  vehicles/bluevan/sprites/bluevan_body.png,
+  vehicles/bluevan/sprites/bluevan_front_wheel.png,
+  vehicles/bluevan/sprites/bluevan_rear_wheel.png,
+  vehicles/bluevan/sprites/bluevan_wheel.png,
+  vehicles/hilux/sprites/hilux_body.png,
+  vehicles/hilux/sprites/hilux_front_wheel.png,
+  vehicles/hilux/sprites/hilux_rear_wheel.png,
+  vehicles/hilux80/sprites/hilux80_body.png,
+  vehicles/hilux80/sprites/hilux80_wheel.png,
+  vehicles/hilux82/sprites/hilux82_body.png,
+  vehicles/hilux82/sprites/hilux82_front_wheel.png,
+  vehicles/hilux82/sprites/hilux82_rear_wheel.png,
+  vehicles/hilux83/sprites/hilux83_body.png,
+  vehicles/hilux83/sprites/hilux83_front_wheel.png,
+  vehicles/hilux83/sprites/hilux83_rear_wheel.png,
+  vehicles/hilux84/sprites/hilux84_body.png,
+  vehicles/hilux84/sprites/hilux84_front_wheel.png,
+  vehicles/hilux84/sprites/hilux84_rear_wheel.png,
+  vehicles/hyundai/sprites/hyundai_body.png,
+  vehicles/hyundai/sprites/hyundai_front_wheel.png,
+  vehicles/hyundai/sprites/hyundai_rear_wheel.png,
+  vehicles/hyundai/sprites/hyundai_wheel.png,
+  vehicles/lorry/sprites/lorry_body.png,
+  vehicles/lorry/sprites/lorry_front_wheel.png,
+  vehicles/lorry/sprites/lorry_rear_wheel.png,
+  vehicles/lorry/sprites/lorry_wheel.png,
+  vehicles/rosa/sprites/rosa_body.png,
+  vehicles/rosa/sprites/rosa_front_wheel.png,
+  vehicles/rosa/sprites/rosa_rear_wheel.png,
+  vehicles/rosa/sprites/rosa_wheel.png.

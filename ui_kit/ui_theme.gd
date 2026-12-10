@@ -154,6 +154,8 @@ static func vehicle_display(vehicle_id: String, width: float) -> Control:
 	body.layout_direction = Control.LAYOUT_DIRECTION_LTR
 	body.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	body.size = Vector2(width, body_h)
+	body.z_index = 2 # build-28: fenders over tyre tops, as in gameplay
+	body.z_index = 2 # build-28: fenders over tyre tops, as in gameplay
 	root.add_child(body)
 	# The wheels hang below the body (Hilux ~33 px, lorry ~44 px at full
 	# size), so the display's true height includes them; otherwise

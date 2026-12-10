@@ -45,6 +45,9 @@ var _shake := 0.0
 var _was_airborne := false
 var _air_vy := 0.0
 var _lowfuel_timer := 0.0
+var _rock_contact_ids := {} # build-28: "body:rock" pairs touching last physics frame
+var _rock_prev_vel := {} # build-28: body instance id -> velocity last frame (impact speed)
+var _rock_hit_cooldown := 0.0 # build-28: min 120 ms between rock-hit sounds
 var test_audio := false # Stage 7: --test-audio logs engine/sound state while driving
 var _audio_test_done := false
 var test_landing := false # Stage 7: --test-landing drops the truck 150 px at t=1 s to prove the landing dust burst + thud + shake fire on a real landing
@@ -572,10 +575,41 @@ func _update_stunt_reward(delta: float, airborne: bool) -> void:
 func _physics_process(delta: float) -> void:
 	if get_tree().paused or game_over or vehicle == null or camera == null:
 		return
+	_check_rock_hits(delta)
 	var look: float = clampf(vehicle.chassis.linear_velocity.x * 0.25, -150.0, 320.0)
 	var target: Vector2 = vehicle.chassis.global_position + Vector2(look + 120.0, -70.0)
 	camera.global_position = camera.global_position.lerp(
 		target, 1.0 - exp(-6.0 * delta))
+
+# Build-28: rock collision — sound (volume by impact speed, throttled
+# to one per 120 ms), impact dust, and a small camera shake. Fires on
+# NEW contact between chassis/wheel and an HCR boulder only, so rolling
+# along a rock does not machine-gun the sound. Visual/audio only.
+func _check_rock_hits(delta: float) -> void:
+	_rock_hit_cooldown = maxf(0.0, _rock_hit_cooldown - delta)
+	var now := {}
+	for body in [vehicle.chassis, vehicle.rear_wheel, vehicle.front_wheel]:
+		for other in body.get_colliding_bodies():
+			if other.is_in_group("hcr_rocks"):
+				var key: String = str(body.get_instance_id()) + ":" + str(other.get_instance_id())
+				now[key] = true
+				if not _rock_contact_ids.has(key) and _rock_hit_cooldown <= 0.0:
+					var prev: Vector2 = _rock_prev_vel.get(body.get_instance_id(), body.linear_velocity)
+					var impact: float = prev.length()
+					if impact > 110.0:
+						var strength: float = clampf((impact - 110.0) / 650.0, 0.15, 1.0)
+						audio.play_rock_hit(strength)
+						print("[ROCK-HIT] impact=%.0f strength=%.2f dist=%.1fm" % [impact, strength, dist_m])
+						var dir: Vector2 = other.global_position - body.global_position
+						if dir.length() < 1.0:
+							dir = Vector2.DOWN
+						var reach: float = vehicle.cfg.WHEEL_RADIUS if body != vehicle.chassis else 90.0
+						dust.impact_at(body.global_position + dir.normalized() * reach, strength)
+						_shake = maxf(_shake, lerpf(0.12, 0.45, strength))
+						_rock_hit_cooldown = 0.12
+		_rock_prev_vel[body.get_instance_id()] = body.linear_velocity
+	_rock_contact_ids = now
+
 
 func _process(delta: float) -> void:
 	if get_tree().paused:
@@ -683,6 +717,12 @@ func _process(delta: float) -> void:
 			vehicle.rear_wheel.get_contact_count() > 0,
 			vehicle.front_wheel.get_contact_count() > 0,
 			speed_frac)
+		# Build-28: exhaust puffs from the tailpipe while gassing.
+		var exhaust_local := Vector2(
+			-vehicle.cfg.BODY_SIZE.x * vehicle.cfg.BODY_SCALE * 0.48,
+			vehicle.cfg.pivot_local(vehicle.cfg.REAR_PIVOT_PX).y - 8.0)
+		dust.update_exhaust(vehicle.chassis.global_transform * exhaust_local,
+			vehicle.chassis.rotation, want_gas and fuel > 0.0, speed_frac)
 		# Stage 7: soft low-fuel blip every ~2.5 s while under a quarter tank.
 		if fuel / fuel_max < 0.25:
 			_lowfuel_timer -= delta

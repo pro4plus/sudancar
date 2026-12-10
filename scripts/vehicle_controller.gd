@@ -184,6 +184,12 @@ func _build() -> void:
 	body_sprite.name = "BodySprite"
 	body_sprite.texture = load(cfg.BODY_TEXTURE)
 	body_sprite.scale = Vector2.ONE * cfg.BODY_SCALE
+	# Build-28 art: body/fenders draw OVER the wheels so tyre tops stay
+	# tucked inside the arches (shallow van/bus/lorry arches included).
+	body_sprite.z_index = 2
+	# Build-28 art: body/fenders draw OVER the wheels so tyre tops stay
+	# tucked inside the arches (shallow van/bus/lorry arches included).
+	body_sprite.z_index = 2
 	chassis.add_child(body_sprite)
 
 	for i in cfg.COLLISION_RECTS.size():

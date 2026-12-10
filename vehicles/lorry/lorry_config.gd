@@ -43,18 +43,18 @@ const REAR_WHEEL_TEXTURE := "res://vehicles/lorry/sprites/lorry_rear_wheel.png"
 # Body 873x314 px (PDF art 2026-12-06). BODY_SCALE is set by on-screen
 # length (~461 px, as the first drawing); the wheel radius comes out
 # 47.5 game px. ENGINE_TORQUE below is scaled so force/mass stays 374.
-const BODY_SCALE := 0.52806 # on-screen length ~461 px
-const BODY_SIZE := Vector2(873, 314) # px in the source PNG (PDF art)
+const BODY_SCALE := 0.45304 # build-28 new art: scale preserves current wheelbase
+const BODY_SIZE := Vector2(865, 300) # build-28 cropped body PNG
 # Wheel pivots in body-image pixels (origin top-left) — measured arch
 # centres (see header comment): rear (198, 304), front (748, 310).
-const REAR_PIVOT_PX := Vector2(198, 304) # rear fender-arch centre (PDF art, circle fit)
-const FRONT_PIVOT_PX := Vector2(748, 310) # front fender-arch centre (PDF art, circle fit)
-const WHEEL_RADIUS_PX := 90.0 # arch radius, equal for both wheels (PDF art: 91/90)
-const WHEEL_TEXTURE_RADIUS_PX := 255.0 # wheel PNG is 512x512, tyre radius ~254
+const REAR_PIVOT_PX := Vector2(98.0, 294.0) # build-28 measured arch centre
+const FRONT_PIVOT_PX := Vector2(739.0, 294.0) # build-28 measured arch centre
+const WHEEL_RADIUS_PX := 88.00 # build-28: game radius 39.9 px
+const WHEEL_TEXTURE_RADIUS_PX := 106.00 # build-28 wheel PNG 216x216, tyre radius ~106.0
 
 const WHEEL_RADIUS := WHEEL_RADIUS_PX * BODY_SCALE # 47.5 px in game units
 const WHEEL_SPRITE_SCALE := BODY_SCALE * WHEEL_RADIUS_PX / WHEEL_TEXTURE_RADIUS_PX # ~0.1864
-const WHEELBASE_PX := 290.4 # distance between pivots in game units
+const WHEELBASE_PX := 290.4 # build-28, preserved from previous art
 
 # --- Physics: full tuning set (Stage 5 HCR reference, lorry values) --------
 # The lorry is the heaviest vehicle: biggest chassis/wheel mass, strongest

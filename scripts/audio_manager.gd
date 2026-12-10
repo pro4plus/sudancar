@@ -72,6 +72,7 @@ const COIN_STREAM := "res://audio/coin.wav"
 const FUEL_STREAM := "res://audio/fuel.wav"
 const CLICK_STREAM := "res://audio/click.wav"
 const CRASH_STREAM := "res://audio/crash.wav"
+const ROCK_HIT_STREAM := "res://audio/rock_hit.wav" # build-28 synthesized stone thud/clank
 const GAMEOVER_STREAM := "res://audio/gameover.wav"
 const LOWFUEL_STREAM := "res://audio/lowfuel.wav"
 
@@ -104,6 +105,7 @@ var _fuel_player: AudioStreamPlayer
 var _click_player: AudioStreamPlayer
 var _crash_player: AudioStreamPlayer
 var _land_player: AudioStreamPlayer # soft landing thud (crash stream, quiet)
+var _rock_hit_player: AudioStreamPlayer # build-28 rock collision
 var _gameover_player: AudioStreamPlayer
 var _lowfuel_player: AudioStreamPlayer
 
@@ -115,7 +117,7 @@ var _engine_wanted := false
 var _engine_started_logged := false
 # Play counts, for the --test-audio hook (verification, not gameplay).
 var plays := {"coin": 0, "fuel": 0, "click": 0, "crash": 0,
-	"gameover": 0, "lowfuel": 0, "land": 0}
+	"gameover": 0, "lowfuel": 0, "land": 0, "rock_hit": 0}
 
 
 func _ready() -> void:
@@ -135,6 +137,7 @@ func _ready() -> void:
 	_click_player = _make_player(CLICK_STREAM, CLICK_VOLUME_DB)
 	_crash_player = _make_player(CRASH_STREAM, -4.0)
 	_land_player = _make_player(CRASH_STREAM, -18.0)
+	_rock_hit_player = _make_player(ROCK_HIT_STREAM, -10.0)
 	_gameover_player = _make_player(GAMEOVER_STREAM, -6.0)
 	_lowfuel_player = _make_player(LOWFUEL_STREAM, -10.0)
 	_apply_bus_volume()
@@ -265,7 +268,7 @@ func stop_all() -> void:
 		if p.playing:
 			p.stop()
 	for p in [_fuel_player, _click_player, _crash_player, _land_player,
-			_gameover_player, _lowfuel_player]:
+			_rock_hit_player, _gameover_player, _lowfuel_player]:
 		if p != null and p.playing:
 			p.stop()
 
@@ -278,7 +281,7 @@ func release_streams() -> void:
 	var players: Array[AudioStreamPlayer] = []
 	players.append_array(_coin_players)
 	for p in [_engine_player, _fuel_player, _click_player, _crash_player,
-			_land_player, _gameover_player, _lowfuel_player]:
+			_land_player, _rock_hit_player, _gameover_player, _lowfuel_player]:
 		players.append(p)
 	for p in players:
 		if p != null:
@@ -373,6 +376,17 @@ func play_crash() -> void:
 
 func play_land() -> void:
 	_play(_land_player, "land")
+
+
+# Build-28: strength 0..1 from impact speed — louder and slightly
+# deeper on a hard hit, a dull tap on a gentle one.
+func play_rock_hit(strength: float) -> void:
+	if _rock_hit_player == null:
+		return
+	var s: float = clampf(strength, 0.0, 1.0)
+	_rock_hit_player.volume_db = lerpf(-16.0, -3.0, s)
+	_rock_hit_player.pitch_scale = lerpf(1.12, 0.88, s)
+	_play(_rock_hit_player, "rock_hit")
 
 
 func play_gameover() -> void:

@@ -30,17 +30,17 @@ const FRONT_WHEEL_TEXTURE := "res://vehicles/rosa/sprites/rosa_front_wheel.png"
 const REAR_WHEEL_TEXTURE := "res://vehicles/rosa/sprites/rosa_rear_wheel.png"
 
 # --- Sprite geometry -------------------------------------------------------
-const BODY_SCALE := 0.59621 # on-screen length ~440 px (Fix 3 redraw)
-const BODY_SIZE := Vector2(738, 317) # px in the source PNG (Fix 3 redraw)
+const BODY_SCALE := 0.57814 # build-28 new art: scale preserves current wheelbase
+const BODY_SIZE := Vector2(724, 305) # build-28 cropped body PNG
 # Wheel pivots in body-image pixels (origin top-left).
-const REAR_PIVOT_PX := Vector2(191, 298) # rear wheel-arch centre (Fix 3, by construction)
-const FRONT_PIVOT_PX := Vector2(608, 298) # front wheel-arch centre (Fix 3, by construction)
-const WHEEL_RADIUS_PX := 47.0 # arch radius, equal for both wheels (Fix 3)
-const WHEEL_TEXTURE_RADIUS_PX := 255.0 # wheel PNG is 512x512, tyre radius ~254 (Fix 3)
+const REAR_PIVOT_PX := Vector2(182.0, 299.0) # build-28 measured arch centre
+const FRONT_PIVOT_PX := Vector2(612.0, 299.0) # build-28 measured arch centre
+const WHEEL_RADIUS_PX := 48.43 # build-28: game radius 28.0 px
+const WHEEL_TEXTURE_RADIUS_PX := 133.50 # build-28 wheel PNG 272x272, tyre radius ~133.5
 
 const WHEEL_RADIUS := WHEEL_RADIUS_PX * BODY_SCALE # 28.0 px in game units
 const WHEEL_SPRITE_SCALE := BODY_SCALE * WHEEL_RADIUS_PX / WHEEL_TEXTURE_RADIUS_PX # ~0.0975
-const WHEELBASE_PX := 248.6 # distance between pivots in game units (Fix 3)
+const WHEELBASE_PX := 248.6 # build-28, preserved from previous art
 
 # --- Physics: full tuning set (Stage 5/6, HCR reference) -------------------
 # The Rosa is the biggest, heaviest vehicle: a minibus with small wheels

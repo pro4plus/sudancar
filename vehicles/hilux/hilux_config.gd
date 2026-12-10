@@ -14,17 +14,17 @@ const FRONT_WHEEL_TEXTURE := "res://vehicles/hilux/sprites/hilux_front_wheel.png
 const REAR_WHEEL_TEXTURE := "res://vehicles/hilux/sprites/hilux_rear_wheel.png"
 
 # --- Sprite geometry -------------------------------------------------------
-const BODY_SCALE := 0.43126
-const BODY_SIZE := Vector2(967, 322) # px in the source PNG
+const BODY_SCALE := 0.43975 # build-28 new art: scale preserves current wheelbase
+const BODY_SIZE := Vector2(955, 288) # build-28 cropped body PNG
 # Wheel pivots in body-image pixels (origin top-left).
-const REAR_PIVOT_PX := Vector2(221, 314) # rear wheel-arch centre
-const FRONT_PIVOT_PX := Vector2(793, 314) # front wheel-arch centre
-const WHEEL_RADIUS_PX := 92.5
-const WHEEL_TEXTURE_RADIUS_PX := 255.0 # wheel PNG is 512x512, tyre radius ~254
+const REAR_PIVOT_PX := Vector2(244.0, 282.0) # build-28 measured arch centre
+const FRONT_PIVOT_PX := Vector2(805.0, 282.0) # build-28 measured arch centre
+const WHEEL_RADIUS_PX := 90.73 # build-28: game radius 39.9 px
+const WHEEL_TEXTURE_RADIUS_PX := 130.25 # build-28 wheel PNG 265x265, tyre radius ~130.2
 
 const WHEEL_RADIUS := WHEEL_RADIUS_PX * BODY_SCALE # 39.9 px in game units
 const WHEEL_SPRITE_SCALE := BODY_SCALE * WHEEL_RADIUS_PX / WHEEL_TEXTURE_RADIUS_PX # ~0.131
-const WHEELBASE_PX := 246.7 # distance between pivots in game units
+const WHEELBASE_PX := 246.7 # build-28, preserved from previous art
 
 # --- Physics (tuned and verified in a headless joint test, 2026-12-05) ------
 # Stage 5: the full tuning set is exposed here (HCR reference) — same values

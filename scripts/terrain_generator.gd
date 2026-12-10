@@ -544,6 +544,8 @@ func _add_rock(x: float, w: float, h: float) -> void:
 		Vector2(w * 0.25, -h * 0.9), Vector2(w * 0.5, 0.0),
 		Vector2(w * 0.5, 16.0), Vector2(-w * 0.5, 16.0)])
 	var body := StaticBody2D.new()
+	body.name = "HCRRock"
+	body.add_to_group("hcr_rocks") # build-28: rock-hit sound/dust/shake
 	body.position = Vector2(x, gy)
 	body.rotation = atan2(ground_y(x + w * 0.5) - ground_y(x - w * 0.5), w)
 	var mat := PhysicsMaterial.new()
