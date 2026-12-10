@@ -66,10 +66,10 @@ const T_BAUMGARTE := 0.2
 # brake = nose down), on the ground the body is not auto-levelled onto the
 # slope and the engine reaction lifts the nose a little on gas.
 # HCR_AIR_SPIN is the target spin in rad/s (game seconds, already scaled for
-# TIME_DILATION): 3.6 = one full flip in ~1.75 s of air. Set it to 0.0 to
-# turn air control off again (he cancelled it once because the truck flipped
-# too easily — the old code is kept, only this number gates it).
-const HCR_AIR_SPIN := 3.6
+# TIME_DILATION). Build-29 (his order: «خفف القلدة اخليها خفيفة جدا»):
+# 3.6 -> 1.1, so the pedals only gently tilt the car in the air
+# (nose-up on gas, nose-down on brake) and cannot easily flip it.
+const HCR_AIR_SPIN := 1.1
 const HCR_GROUND_ASSIST := 0.45      # fraction of the old slope-following torque (1.0 = old behaviour)
 const HCR_TORQUE_MULT := 0.90        # engine torque in HCR mode (1.0 = old) — harder climbs: the truck needs momentum
 const HCR_REACTION := 0.16           # engine-torque reaction on the chassis on the ground (old: 0.08)
@@ -552,10 +552,10 @@ func _physics_process(dt: float) -> void:
 		var agility: float = clampf(cfg.AIR_CONTROL_TORQUE / REF_AIR_TORQUE / _mass_k, 0.80, 1.20)
 		var spin_rate: float = HCR_AIR_SPIN if TerrainGenerator.HCR_MODE else 0.0
 		var target_spin: float = _air_input * spin_rate * agility
-		var acceleration: float = clampf((target_spin - chassis.angular_velocity) * 8.0, -20.0, 20.0)
+		var acceleration: float = clampf((target_spin - chassis.angular_velocity) * 5.0, -8.0, 8.0)
 		# No forced flip or automatic upright snap; release gently damps spin.
 		if direction == 0.0 and absf(_air_input) < 0.01:
-			acceleration = -chassis.angular_velocity * 1.5
+			acceleration = -chassis.angular_velocity * 3.0
 		chassis.apply_torque(_chassis_inertia * acceleration)
 	else:
 		_air_time = 0.0

@@ -24,11 +24,11 @@ const BODY_SIZE := Vector2(803, 421) # build-28 cropped body PNG
 # Wheel pivots in body-image pixels (origin top-left).
 const REAR_PIVOT_PX := Vector2(149.0, 415.0) # build-28 measured arch centre
 const FRONT_PIVOT_PX := Vector2(596.0, 415.0) # build-28 measured arch centre
-const WHEEL_RADIUS_PX := 66.68 # build-28: game radius 32.4 px
+const WHEEL_RADIUS_PX := 76.00 # build-29: sized to fill the measured arch opening
 const WHEEL_TEXTURE_RADIUS_PX := 138.25 # build-28 wheel PNG 281x281, tyre radius ~138.2
 
-const WHEEL_RADIUS := WHEEL_RADIUS_PX * BODY_SCALE # 32.4 px in game units
-const WHEEL_SPRITE_SCALE := BODY_SCALE * WHEEL_RADIUS_PX / WHEEL_TEXTURE_RADIUS_PX # ~0.0984
+const WHEEL_RADIUS := WHEEL_RADIUS_PX * BODY_SCALE # 36.9 px in game units (build-29 arch fit)
+const WHEEL_SPRITE_SCALE := BODY_SCALE * WHEEL_RADIUS_PX / WHEEL_TEXTURE_RADIUS_PX # ~0.2671
 const WHEELBASE_PX := 217.2 # build-28, preserved from previous art
 
 # --- Physics: full tuning set (Stage 5, HCR reference) ---------------------
@@ -40,8 +40,8 @@ const WHEELBASE_PX := 217.2 # build-28, preserved from previous art
 # 240k keeps a clearer hierarchy while still climbing the 18 deg hill.)
 const CHASSIS_MASS := 17.0
 const WHEEL_MASS := 3.5
-const ENGINE_TORQUE := 577200
-const BRAKE_TORQUE := 120000.0 # both wheels, against rotation
+const ENGINE_TORQUE := 657876
+const BRAKE_TORQUE := 136773.0 # both wheels, against rotation
 const AIR_CONTROL_TORQUE := 128000.0 # chassis torque while airborne.
 # Stage 6 tuning: scaled from the Hilux's 150k by mass (17/16) so the
 # rotation rate matches (see hilux_config.gd) — the old 260k (~120

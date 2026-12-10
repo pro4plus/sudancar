@@ -244,10 +244,11 @@ static func _hcr_bump_at(x: float) -> float:
 		result -= h * env # negative y = raised
 	return result
 
-# Ridge: smoothstep rise over 3.2x its height (<= 25 deg), a plateau,
-# then a smoothstep drop over 2.2x its height (<= 34 deg) — the steep
-# side is what throws the truck into the air. Height 110-250 px scaled
-# 0.7 -> 1.3 with distance. Window <= ~2150 px, slot spacing 3000 px.
+# Ridge: smoothstep rise over 3.8x its height (<= ~15 deg), a plateau,
+# then a smoothstep drop over 3.4x its height (<= ~17 deg). Build-29
+# (his order: the car must not fly so high the ground disappears):
+# height and drop softened from 110-250 px / 34 deg, so a ridge is a
+# modest hop, not a launch. Window <= ~1650 px, slot spacing 3000 px.
 static func _hcr_ridge_at(x: float) -> float:
 	if x < HCR_RIDGE_FIRST_X - 300.0:
 		return 0.0
@@ -259,10 +260,10 @@ static func _hcr_ridge_at(x: float) -> float:
 		var c: float = HCR_RIDGE_FIRST_X + float(k) * HCR_RIDGE_SPACING \
 			+ (_feat_hash(k * 13 + 8) - 0.5) * 500.0
 		var d: float = clampf((c - HCR_FLAT_START_X) / HCR_DIFFICULTY_LEN_PX, 0.0, 1.0)
-		var hgt: float = (110.0 + 140.0 * _feat_hash(k * 37 + 2)) * (0.7 + 0.6 * d)
-		var l1: float = hgt * 3.2
+		var hgt: float = (75.0 + 85.0 * _feat_hash(k * 37 + 2)) * (0.62 + 0.45 * d)
+		var l1: float = hgt * 3.8
 		var plat: float = 150.0 + 250.0 * _feat_hash(k * 11 + 4)
-		var l2: float = hgt * 2.2
+		var l2: float = hgt * 3.4
 		result += hgt * (smoothstep(0.0, 1.0, (x - c) / l1) \
 			- smoothstep(0.0, 1.0, (x - (c + l1 + plat)) / l2))
 	return -result

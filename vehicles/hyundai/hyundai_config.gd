@@ -25,11 +25,11 @@ const BODY_SIZE := Vector2(888, 329) # build-28 cropped body PNG
 # Wheel pivots in body-image pixels (origin top-left).
 const REAR_PIVOT_PX := Vector2(171.0, 323.0) # build-28 measured arch centre
 const FRONT_PIVOT_PX := Vector2(726.0, 323.0) # build-28 measured arch centre
-const WHEEL_RADIUS_PX := 68.65 # build-28: game radius 32.0 px
+const WHEEL_RADIUS_PX := 76.00 # build-29: sized to fill the measured arch opening
 const WHEEL_TEXTURE_RADIUS_PX := 167.00 # build-28 wheel PNG 339x339, tyre radius ~167.0
 
-const WHEEL_RADIUS := WHEEL_RADIUS_PX * BODY_SCALE # 32.0 px in game units
-const WHEEL_SPRITE_SCALE := BODY_SCALE * WHEEL_RADIUS_PX / WHEEL_TEXTURE_RADIUS_PX # ~0.1119
+const WHEEL_RADIUS := WHEEL_RADIUS_PX * BODY_SCALE # 35.4 px in game units (build-29 arch fit)
+const WHEEL_SPRITE_SCALE := BODY_SCALE * WHEEL_RADIUS_PX / WHEEL_TEXTURE_RADIUS_PX # ~0.2121
 const WHEELBASE_PX := 258.7 # build-28, preserved from previous art
 
 # --- Physics: full tuning set (Stage 5, HCR reference) ---------------------
@@ -41,8 +41,8 @@ const WHEELBASE_PX := 258.7 # build-28, preserved from previous art
 # is still the slowest climber (force/mass 347 vs the Hilux's 375).
 const CHASSIS_MASS := 20.0
 const WHEEL_MASS := 4.5
-const ENGINE_TORQUE := 627900
-const BRAKE_TORQUE := 120000.0 # both wheels, against rotation
+const ENGINE_TORQUE := 695126
+const BRAKE_TORQUE := 132848.0 # both wheels, against rotation
 const AIR_CONTROL_TORQUE := 150000.0 # chassis torque while airborne.
 # Stage 6 tuning: scaled from the Hilux's 150k by mass (20/16) so the
 # heavier van rotates at a similar rate (see hilux_config.gd) — the old

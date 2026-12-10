@@ -19,11 +19,11 @@ const BODY_SIZE := Vector2(955, 288) # build-28 cropped body PNG
 # Wheel pivots in body-image pixels (origin top-left).
 const REAR_PIVOT_PX := Vector2(244.0, 282.0) # build-28 measured arch centre
 const FRONT_PIVOT_PX := Vector2(805.0, 282.0) # build-28 measured arch centre
-const WHEEL_RADIUS_PX := 90.73 # build-28: game radius 39.9 px
+const WHEEL_RADIUS_PX := 92.00 # build-29: sized to fill the measured arch opening
 const WHEEL_TEXTURE_RADIUS_PX := 130.25 # build-28 wheel PNG 265x265, tyre radius ~130.2
 
-const WHEEL_RADIUS := WHEEL_RADIUS_PX * BODY_SCALE # 39.9 px in game units
-const WHEEL_SPRITE_SCALE := BODY_SCALE * WHEEL_RADIUS_PX / WHEEL_TEXTURE_RADIUS_PX # ~0.131
+const WHEEL_RADIUS := WHEEL_RADIUS_PX * BODY_SCALE # 40.5 px in game units (build-29 arch fit)
+const WHEEL_SPRITE_SCALE := BODY_SCALE * WHEEL_RADIUS_PX / WHEEL_TEXTURE_RADIUS_PX # ~0.3106
 const WHEELBASE_PX := 246.7 # build-28, preserved from previous art
 
 # --- Physics (tuned and verified in a headless joint test, 2026-12-05) ------
@@ -31,8 +31,8 @@ const WHEELBASE_PX := 246.7 # build-28, preserved from previous art
 # as the Stage 1-4 behaviour, so the Hilux autotest stays 98.8 m / ~54 km/h.
 const CHASSIS_MASS := 16.0
 const WHEEL_MASS := 4.0
-const ENGINE_TORQUE := 664150
-const BRAKE_TORQUE := 120000.0 # both wheels, against rotation
+const ENGINE_TORQUE := 673446
+const BRAKE_TORQUE := 121680.0 # both wheels, against rotation
 const AIR_CONTROL_TORQUE := 120000.0 # chassis torque while airborne.
 # Stage 6 tuning: the Stage 5 value (250k, ~120 deg/s) was set for the
 # old 0.16 s kicker hop, and it also (measured) sets the valley speed —

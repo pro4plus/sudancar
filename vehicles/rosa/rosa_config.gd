@@ -35,11 +35,11 @@ const BODY_SIZE := Vector2(724, 305) # build-28 cropped body PNG
 # Wheel pivots in body-image pixels (origin top-left).
 const REAR_PIVOT_PX := Vector2(182.0, 299.0) # build-28 measured arch centre
 const FRONT_PIVOT_PX := Vector2(612.0, 299.0) # build-28 measured arch centre
-const WHEEL_RADIUS_PX := 48.43 # build-28: game radius 28.0 px
+const WHEEL_RADIUS_PX := 55.00 # build-29: sized to fill the measured arch opening
 const WHEEL_TEXTURE_RADIUS_PX := 133.50 # build-28 wheel PNG 272x272, tyre radius ~133.5
 
-const WHEEL_RADIUS := WHEEL_RADIUS_PX * BODY_SCALE # 28.0 px in game units
-const WHEEL_SPRITE_SCALE := BODY_SCALE * WHEEL_RADIUS_PX / WHEEL_TEXTURE_RADIUS_PX # ~0.0975
+const WHEEL_RADIUS := WHEEL_RADIUS_PX * BODY_SCALE # 31.8 px in game units (build-29 arch fit)
+const WHEEL_SPRITE_SCALE := BODY_SCALE * WHEEL_RADIUS_PX / WHEEL_TEXTURE_RADIUS_PX # ~0.2382
 const WHEELBASE_PX := 248.6 # build-28, preserved from previous art
 
 # --- Physics: full tuning set (Stage 5/6, HCR reference) -------------------
@@ -54,8 +54,8 @@ const WHEELBASE_PX := 248.6 # build-28, preserved from previous art
 # was kept and the shorter wheelbase accepted.
 const CHASSIS_MASS := 24.0
 const WHEEL_MASS := 5.0
-const ENGINE_TORQUE := 817000
-const BRAKE_TORQUE := 120000.0 # both wheels, against rotation
+const ENGINE_TORQUE := 927834
+const BRAKE_TORQUE := 136279.0 # both wheels, against rotation
 const AIR_CONTROL_TORQUE := 170000.0 # Stage 5B: 250k was tried and the bus BACKFLIPPED (109 deg, flip at 5319 px) — with gas held through the whole test-track flight, 250k over-rotates it nose-up. 170k is correct; the earlier 54 deg nose-down was from the slow launch, not weak air control, and the 380k torque fix addresses the launch speed.
 const MAX_SPEED_PX := 790.0
 const SUSP_STIFFNESS := 3100.0

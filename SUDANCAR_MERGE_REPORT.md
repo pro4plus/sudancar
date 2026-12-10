@@ -1003,3 +1003,58 @@ further apart. This supersedes the build-23 flip cancellation.
   vehicles/rosa/sprites/rosa_front_wheel.png,
   vehicles/rosa/sprites/rosa_rear_wheel.png,
   vehicles/rosa/sprites/rosa_wheel.png.
+
+## Build-29 — wheel placement, very light flip, lower flight, revving gas (2026-12-11)
+
+- His build-28 verdict (garage screenshots of أمجاد/كريز/روزا/لوري),
+  corrected by him: «الكفرات ما في مكانها او جاية خلف السيارة» — the
+  wheels were not in their place / looked behind the car, not mainly
+  a size problem. Root cause found in the art: the body PNGs paint
+  the wheel wells as opaque black fill, and build-28 drew the body
+  over the wheels, so only the lower tyre segment showed and the
+  wheel looked buried behind the bodywork. Fix: the dark wheel-well
+  fill inside each arch circle is now transparent in all 9 body PNGs,
+  so the full wheel shows centred inside the arch with the fender
+  outline still over it. The lorry pivots were also genuinely
+  misplaced (rear x=98, wheel hanging off the back; now rear x=177 /
+  front x=725, centred in the arches; wheelbase 248.2 px).
+- Wheel radius set to the measured arch opening per vehicle
+  (image px: bluevan 76, hyundai 76, rosa 55, lorry 74, Hiluxes
+  90-95); ENGINE_TORQUE and BRAKE_TORQUE rescaled by the same ratio
+  so tractive/braking force per mass is unchanged. Droop clamp and
+  lean untouched; wheels stay inside the arches on gas/brake.
+- Flip VERY light (his order): HCR_AIR_SPIN 3.6 -> 1.1, air-torque
+  approach softened, release damping doubled. Pedals now only gently
+  tilt the car in the air; no easy flips.
+- No flying so high the ground disappears: ridges softened (height
+  110-250 -> ~47-171 px with distance, drop 34 deg -> ~17 deg), and
+  the camera now smoothly pulls back (dynamic zoom factor to 0.58)
+  and frames down toward the road while the car is high, returning
+  to the player's saved zoom near the ground.
+- Gas pedal fun / engine sound (his complaint: repeated presses
+  sounded identical): a throttle envelope + per-press blip layer now
+  sits over the speed pitch — fast rev-up on every press, fall on
+  release, audible even at speed where the old term was clamped.
+  Headless sample at 95% speed: no-gas pitch 2.275 / -9.7 dB; each
+  0.15 s tap -> pitch 3.088 / -3.4 dB; release -> back to 2.293.
+- NOT changed: fuel drain, can grid, hills, rocks, rock-hit sound,
+  menu/UI, Arabic PNGs, version 1.6/code 6. No fuel/finish test,
+  by his standing instruction.
+- Validation: autotest **226.0 m / 44 coins, fuel 64%**; AIR-TEST
+  airborne events 53, max_air **0.70 s** (build-28: 2.12 s),
+  total_air 2.59 s, max_air_rot **19 deg** (build-28: 68 deg),
+  flips=0. Extra vehicle autotests: lorry max_air 0.21 s / rot 2 deg,
+  bluevan 0.32 s / 4 deg, rosa 0.36 s / 4 deg, flips=0, no script
+  errors. Garage screenshots (أمجاد/كريز/روزا/لوري/Hilux 81) show
+  wheels centred and fully visible in the arches; launch screenshot
+  at ~144 m shows car + road together in frame.
+- Binary files changed (browser upload required): the 9 body PNGs
+  vehicles/bluevan/sprites/bluevan_body.png,
+  vehicles/hilux/sprites/hilux_body.png,
+  vehicles/hilux80/sprites/hilux80_body.png,
+  vehicles/hilux82/sprites/hilux82_body.png,
+  vehicles/hilux83/sprites/hilux83_body.png,
+  vehicles/hilux84/sprites/hilux84_body.png,
+  vehicles/hyundai/sprites/hyundai_body.png,
+  vehicles/lorry/sprites/lorry_body.png,
+  vehicles/rosa/sprites/rosa_body.png.

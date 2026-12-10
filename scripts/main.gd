@@ -42,6 +42,7 @@ var audio: AudioManager
 var dust: DustEffects
 # Stage 7: camera shake trauma (0..1), landing tracking, low-fuel blips.
 var _shake := 0.0
+var _dynamic_zoom_factor := 1.0 # build-29: <1 while high in the air so the ground stays in frame
 var _was_airborne := false
 var _air_vy := 0.0
 var _lowfuel_timer := 0.0
@@ -577,7 +578,23 @@ func _physics_process(delta: float) -> void:
 		return
 	_check_rock_hits(delta)
 	var look: float = clampf(vehicle.chassis.linear_velocity.x * 0.25, -150.0, 320.0)
-	var target: Vector2 = vehicle.chassis.global_position + Vector2(look + 120.0, -70.0)
+	# Build-29 (his order: the car must not fly so high the ground
+	# disappears): as the chassis rises above the road, smoothly pull
+	# the camera back and frame part-way down toward the ground, so
+	# car + landing road stay visible together. Near the ground the
+	# factor returns to 1.0 and the player's saved zoom is untouched.
+	var ground_below: float = maxf(
+		TerrainGenerator.ground_y(vehicle.chassis.global_position.x),
+		TerrainGenerator.ground_y(vehicle.chassis.global_position.x + 260.0))
+	var height_above_ground: float = ground_below - vehicle.chassis.global_position.y
+	var air_frac: float = smoothstep(150.0, 540.0, height_above_ground)
+	var want_zoom_factor: float = lerpf(1.0, 0.58, air_frac)
+	var zoom_rate: float = 5.0 if want_zoom_factor < _dynamic_zoom_factor else 2.5
+	_dynamic_zoom_factor = lerpf(_dynamic_zoom_factor, want_zoom_factor,
+		1.0 - exp(-zoom_rate * delta))
+	camera.zoom = Vector2.ONE * _zoom_level * _dynamic_zoom_factor
+	var target: Vector2 = vehicle.chassis.global_position + Vector2(
+		look + 120.0, -70.0 + minf(270.0, maxf(0.0, height_above_ground - 150.0) * 0.42))
 	camera.global_position = camera.global_position.lerp(
 		target, 1.0 - exp(-6.0 * delta))
 
@@ -937,6 +954,8 @@ func restart_run() -> void:
 	hud.set_flip_visible(false)
 	hud.update_hud(0.0, 0.0, 0, 1.0, 0.22, FINISH_DISTANCE_M)
 	camera.global_position = Vector2(180, -145)
+	_dynamic_zoom_factor = 1.0
+	camera.zoom = Vector2.ONE * _zoom_level
 	camera.reset_physics_interpolation()
 	if paused:
 		paused = false
@@ -1591,7 +1610,7 @@ var _zoom_level := 1.0
 func set_camera_zoom(z: float) -> void:
 	_zoom_level = clampf(z, ZOOM_MIN, ZOOM_MAX)
 	if camera != null:
-		camera.zoom = Vector2.ONE * _zoom_level
+		camera.zoom = Vector2.ONE * _zoom_level * _dynamic_zoom_factor
 	# SOLVE: persist the choice at once so it survives a restart (and
 	# a phone reboot) — merged from the redesign.
 	if save != null:

@@ -25,11 +25,11 @@ const BODY_SIZE := Vector2(945, 285) # build-28 cropped body PNG
 # Wheel pivots in body-image pixels (origin top-left).
 const REAR_PIVOT_PX := Vector2(247.0, 275.9) # build-28 measured arch centre
 const FRONT_PIVOT_PX := Vector2(786.0, 275.9) # build-28 measured arch centre
-const WHEEL_RADIUS_PX := 89.91 # build-28: game radius 39.9 px
+const WHEEL_RADIUS_PX := 90.00 # build-29: sized to fill the measured arch opening
 const WHEEL_TEXTURE_RADIUS_PX := 153.50 # build-28 wheel PNG 313x313, tyre radius ~153.5
 
-const WHEEL_RADIUS := WHEEL_RADIUS_PX * BODY_SCALE # 39.9 px in game units
-const WHEEL_SPRITE_SCALE := BODY_SCALE * WHEEL_RADIUS_PX / WHEEL_TEXTURE_RADIUS_PX # ~0.1311
+const WHEEL_RADIUS := WHEEL_RADIUS_PX * BODY_SCALE # 39.9 px in game units (build-29 arch fit)
+const WHEEL_SPRITE_SCALE := BODY_SCALE * WHEEL_RADIUS_PX / WHEEL_TEXTURE_RADIUS_PX # ~0.2602
 const WHEELBASE_PX := 239.2 # build-28, preserved from previous art
 
 # --- Physics: small deltas from the Hilux 81, not a new vehicle -----------
@@ -38,8 +38,8 @@ const WHEELBASE_PX := 239.2 # build-28, preserved from previous art
 # for the 81, 362 for the 82, 323 for the 80.
 const CHASSIS_MASS := 15.5
 const WHEEL_MASS := 3.8
-const ENGINE_TORQUE := 730000
-const BRAKE_TORQUE := 120000.0 # both wheels, against rotation
+const ENGINE_TORQUE := 730731
+const BRAKE_TORQUE := 120120.0 # both wheels, against rotation
 const AIR_CONTROL_TORQUE := 116000.0 # chassis torque while airborne (mass-scaled from the 81's 120k)
 const MAX_SPEED_PX := 1080.0
 const SUSP_STIFFNESS := 2550.0

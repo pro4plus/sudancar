@@ -115,6 +115,9 @@ var _engine_stream_path := ""
 var _engine_base_pitch := 1.0
 var _engine_wanted := false
 var _engine_started_logged := false
+var _throttle_env := 0.0 # build-29: fast throttle envelope (rev layer)
+var _throttle_blip := 0.0 # build-29: extra transient on each fresh press
+var _prev_gas := false
 # Play counts, for the --test-audio hook (verification, not gameplay).
 var plays := {"coin": 0, "fuel": 0, "click": 0, "crash": 0,
 	"gameover": 0, "lowfuel": 0, "land": 0, "rock_hit": 0}
@@ -239,13 +242,27 @@ func update_engine(speed_frac: float, gas: bool, enabled: bool, delta: float) ->
 	_engine_wanted = true
 	if _engine_player == null:
 		return
-	var rev: float = clampf(speed_frac + (0.23 if gas else 0.0), 0.0, 1.0)
+	# Build-29 (his complaint: repeated gas presses sounded identical):
+	# a dedicated throttle layer on top of the speed pitch. The envelope
+	# attacks in ~0.15 s on press and falls on release; every fresh press
+	# also fires a short blip, so feathering/tapping the pedal audibly
+	# revs the engine each time — even at speed, where the old
+	# speed+0.23 term was already clamped at maximum.
+	if gas and not _prev_gas:
+		_throttle_blip = 1.0
+	_prev_gas = gas
+	var env_rate: float = 16.0 if gas else 7.0
+	_throttle_env = move_toward(_throttle_env, 1.0 if gas else 0.0, env_rate * delta)
+	_throttle_blip = move_toward(_throttle_blip, 0.0, 4.5 * delta)
+	var rev: float = clampf(speed_frac + 0.18 * _throttle_env, 0.0, 1.0)
 	# Preserve the vehicle's identity: heavy lorry/Rosa loops stay deeper,
 	# while the Hilux family and vans climb higher under throttle.
-	var pitch: float = clampf(_engine_base_pitch * lerpf(0.85, 2.45, rev), 0.55, 2.6)
-	var blend: float = 1.0 - exp(-8.0 * delta)
+	var pitch: float = clampf(_engine_base_pitch * lerpf(0.85, 2.35, rev)
+		* (1.0 + 0.34 * _throttle_env + 0.20 * _throttle_blip), 0.55, 3.15)
+	var blend: float = 1.0 - exp(-18.0 * delta) # fast attack, no lazy glide
 	_engine_player.pitch_scale = lerpf(_engine_player.pitch_scale, pitch, blend)
-	_engine_player.volume_db = lerpf(_engine_player.volume_db, lerpf(-23.0, -8.0, rev) + (3.0 if gas else 0.0), blend)
+	var target_vol: float = lerpf(-23.0, -9.0, rev) + 5.0 * _throttle_env + 2.5 * _throttle_blip
+	_engine_player.volume_db = lerpf(_engine_player.volume_db, minf(target_vol, -2.0), blend)
 	if not _engine_player.playing:
 		_engine_player.play()
 		if not _engine_started_logged:
@@ -290,6 +307,9 @@ func release_streams() -> void:
 
 
 func _stop_engine_player() -> void:
+	_throttle_env = 0.0
+	_throttle_blip = 0.0
+	_prev_gas = false
 	if _engine_player != null and _engine_player.playing:
 		_engine_player.stop()
 	_engine_started_logged = false
@@ -303,6 +323,10 @@ func engine_pitch() -> float:
 	if _engine_player == null:
 		return 0.0
 	return _engine_player.pitch_scale
+
+
+func throttle_env() -> float:
+	return _throttle_env
 
 
 func engine_volume_db() -> float:
