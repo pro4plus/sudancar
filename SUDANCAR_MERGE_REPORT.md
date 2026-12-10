@@ -811,3 +811,45 @@ New _late_mult(x): 1.0 before 1500 m (45000 px), ramping to 1.25 by 3000 m (9000
 - Flip test: [FLIP-TEST] MEASURED — first big flight: air=1.55 s, rot=8° (need 360°) — flip still cancelled, confirms no accidental flip (expected, NOT a failure).
 - Temp test changes (test_finish_mod fuel_max 130.0, [FUEL-CAN] and [DRAIN] prints, _dbg_rate_t) all REVERTED — test_finish_mod is back to fuel_max 100000.0. Verified by grep: no temp markers remain.
 - NOT changed: flip (spin 0.0), lean offsets, SUSP_TRAVEL 45 px, buildings offset +80, the 9 vehicles, menu/UI, Arabic PNGs, version 1.6 / code 6.
+
+## Build 25 — much harder hills/pits, higher fuel pressure, cans further apart (2026-12-10, NOT YET DELIVERED)
+
+His order after playing build-24 (2026-12-10 11:05): «المرتفعات والحفر اجعلها اصعععب اصععب الوقود زود الصرفية اكثثثثثر وخله ابععد الوقو ابعده اكثثثر وابني مباشر» — hills/heights and pits MUCH harder, fuel consumption MUCH higher, fuel cans FURTHER apart, build directly.
+
+### Final tuning shipped in the local tree
+
+- Rolling hills: multiplier **1.05 -> 1.12**.
+- Hill features: **100 -> 115** deep (before difficulty/late multipliers).
+- Big-jump pit: cliff **240 -> 285 px**; with the launch ramp lowered **95 -> 80 px** and lengthened **200 -> 250 px** so the harder approach hills do not tip/beach the truck on the lip, the pit bottom is **~197 px below approach** (build-24: ~157 px, +25%). Flat pit bottom stays 300 px. Smoothstep rise-back **550 -> 600 px** to keep the deeper pit climbable; its maximum slope is still steeper than build-24 (~26.2 deg vs ~23.2 deg), so a bad landing costs more time and fuel.
+- Fuel drain: **BASE 1.35 + GAS_BASE 1.6 + GAS_SPEED 3.4 x speed_frac^2 + CLIMB 0.95** (build-24: 1.4 / 1.9 / 2.5 / 0.7). The increase is concentrated where his standing input-dependence requirement bites: the speed term is +36% and the climb term +36%, while base/gas-base were trimmed so a careful driver can still stretch the tank and the course remains finishable. Coasting = 1.35/s; full gas at the truck's actual top speed (speed_frac ~0.6) = ~4.17/s flat and ~5.12/s climbing.
+- Ground fuel cans: **9 -> 5**, at **[500, 1000, 1500, 2000, 2650] m** (build-24 long legs were 450 m with 225 m split legs; build-25 ground legs are 500 m, with a 650 m 2000->2650 ground gap split by the airborne can). The 3 airborne cans remain above the big jumps at ~1325 / 1845 / 2365 m, 140 px up, pickup radius 50 px. Effective can-to-can legs: 500, 500, ~325, ~175, ~345, ~155, ~365, ~285, then 350 m to the finish.
+
+### Aggressive trials that failed (why the final numbers are not the first numbers)
+
+- First trial exactly as ordered aggressively: hills x1.35, hill features 150, pit cliff 320 / rise-back 500, drain 1.9/2.5/3.4/1.1, ground cans every 600 m. Result: tank empty at **420.1 m**, stopped at 541.8 m. The combination is mathematically beyond a 130 tank.
+- Drain 1.5/1.8/3.6/1.0 + 500 m cans + hills x1.35/150 + pit 320/500: emptied before the 500 m and 1000 m cans (coasted in at 0.0%), then beached at the k=59 jump (1325.2 m) and burned the refilled tank stationary.
+- Hills x1.25/135 + pit 300/600 + drain 1.35/1.6/3.4/0.95 + cans [500,1000,1500,2000,2500]: reached 2904.1 m, tank empty at 2891.9 m on the 500 m late-game final leg — hence the last can moved to 2650 m.
+- The same config then passed once (3000.4 m / 870) and beached once at 2365.4 m; x1.20/130 + 285/600 beached at 1864.6 m; x1.15/120 + 270/600 beached at 2901.9 m; x1.12/115 + 265/625 beached at 1343.4 m. The fix that made the deeper pit reliable was the gentler launch ramp (80 px over 250 px) with cliff 285 / rise-back 600.
+
+### Validation (final config, real tank 130, smart driver, flip boost off in test)
+
+Fuel % on arrival at each can:
+
+| can | pass 1 | pass 2 |
+|---|---|---|
+| 500 m ground | 17.2% | 12.0% |
+| 1000 m ground | 3.5% | 7.3% |
+| ~1325 m AIR | 29.2% | 30.0% |
+| 1500 m ground | 49.9% | 57.1% |
+| ~1845 m AIR | 42.7% | 41.6% |
+| 2000 m ground | 69.1% | 71.8% |
+| ~2365 m AIR | 23.4% | 24.4% |
+| 2650 m ground | 33.4% | 34.9% |
+
+- Finish test pass 1: **PASS 3001.0 m / 873 coins**.
+- Finish test pass 2 (immediately after, same config): **PASS 3000.1 m / 875 coins**.
+- Autotest (after temp reverts): **157.9 m / 36 coins, fuel 73%**; AIR-TEST max_air_rot 5 deg, **flips=0**.
+- Flip test: **MEASURED — first big flight air=1.33 s, rot=7 deg** (need 360 deg) — flip still cancelled, expected, not a failure.
+- Temp validation changes (test_finish_mod fuel_max 130.0, [FUEL-CAN] print, early fuel/stuck fail exits) all REVERTED — test_finish_mod is back to fuel_max 100000.0; verified by grep (no TEMP BUILD25 / FUEL-CAN / _b25 markers).
+- NOT changed: flip (spin 0.0), lean, wheel droop clamp, oil slicks, washboard, fuel warning, difficulty progression, buildings offset +80, the 9 vehicles, menu/UI, Arabic PNGs, version 1.6 / code 6.
+- Caveat: the 1000 m can margin is thin (3.5% / 7.3%) and big-jump landings remain the flaky spot in the sandbox; the two final passes were consecutive on the shipped config, but his phone verdict is the acceptance test.

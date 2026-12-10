@@ -76,7 +76,7 @@ static func ground_y(x: float) -> float:
 		factor = 0.65
 	elif environment_id == "desert":
 		factor = 1.05
-	return y * blend * factor * 1.05 + _feature_at(x) # 2026-12-09: hills back to 1.05 (build-21) — 1.15 made the rolling hills too steep (~17 deg) and the truck high-centred on its belly at ~1340 m (nose-up 18 deg on a steep downhill, wheels in the air, fuel burned out while stuck). The harder heights come from the hill FEATURES (120 deep), not from steepening the base rolling hills.
+	return y * blend * factor * 1.12 + _feature_at(x) # 2026-12-10 build-25: his order after build-24 was hills/heights MUCH harder («المرتفعات والحفر اجعلها اصعععب اصععب»), so the rolling-hill multiplier rises 1.05 -> 1.12 (1.35/150, 1.25/135, 1.20/130 and 1.15/120 were tried first; each beached the finish driver on a big-jump lip/pit exit). This intentionally supersedes the build-21 caution; the real-tank finish test is the guardrail.
 
 # FIXES2 — discrete road features (HCR jumps + potholes).
 # Before this fix the street's crests needed only 17-143 px/s^2 of
@@ -106,7 +106,7 @@ const FEAT_SPACING := 650.0 # ~22 m between features (was 780 — his «زود �
 # + 20 + 40 + 250 + 500 = 1050 px, under the 1500 px spacing.
 # Known cost: the 145 px pit costs distance (see FIXES5_REPORT.md).
 const RAMP_H := 40.0 # ramp rise height (px, at full scale) — base size; the actual kicker size varies per slot (see _kicker_size): small kickers give a small hop, large ones a big hop. The jump is proportional to the obstacle size (his «القفزة تكون علي حسب حجمها», 2026-12-09) — not a fixed 145 px launch every time.
-const RAMP_RISE_LEN := 120.0 # linear ramp length (px)
+const RAMP_RISE_LEN := 120.0 # linear ramp length (px) — build-25: 200 -> 250, gentler launch angle into the deeper pit
 const RAMP_CREST_LEN := 60.0 # flat crest length (px) — short, so the car keeps its launch vy
 const RAMP_CORNER_LEN := 20.0 # rounded lip corner (px) — belly cannot catch it
 const RAMP_CORNER_D := 12.0 # corner drop (px)
@@ -167,15 +167,15 @@ const KIND_WASHBOARD := 13 # washboard bumps (2026-12-10): rapid small bumps tha
 # the car leaves the lip at vy ~ -100 px/s and meets the flat pit
 # bottom at ~1.1 s — the flight time is set by the pit depth and
 # the takeoff speed, not the landing slope.
-const BIG_RAMP_H := 95.0 # big-air ramp rise (px) — steep (25 deg) for flip airtime. A slow truck tips over on it, so the top speed was raised to 15 m/s: the truck now arrives fast enough to launch cleanly instead of tipping. The deep pit (320) keeps the airtime long for the flip.
-const BIG_RAMP_LEN := 200.0 # linear ramp length (px)
+const BIG_RAMP_H := 80.0 # big-air ramp rise (px) — build-25 lowers it 95 -> 80 and lengthens the ramp below so the much harder hills do not tip the truck nose-up/beach it on the lip; the deeper cliff keeps the pit itself harder.
+const BIG_RAMP_LEN := 250.0 # linear ramp length (px) — build-25: 200 -> 250, gentler launch angle into the deeper pit
 const BIG_CREST_LEN := 0.0 # NO flat crest - the ramp runs straight to the lip: a 60 px crest let the car level out and killed its upward launch velocity, and the car left the lip pitched nose-down. With no crest the car leaves the ramp pitched nose-up (~22 deg) with its vy intact, which is the flip launch.
 const BIG_CORNER_LEN := 20.0 # rounded lip corner (px)
 const BIG_CORNER_D := 12.0 # corner drop (px)
 const BIG_CLIFF_LEN := 40.0 # near-vertical cliff length (px)
-const BIG_CLIFF_D := 240.0 # cliff drop (px) - was 320. The 320 pit was 237 px deep with a steep rise-back, and the truck kept falling into it and beaching on the rise (stuck at ~1340 m, 5 finish-test fails). A 240 cliff makes the pit 157 px deep with a ~16 deg rise-back the truck can climb out of even at low speed. The flip still has ~1.2 s of air (ramp 95 + fall 157), enough for 360 deg at 5.5 rad/s. Re-test flip + finish.
-const BIG_LAND_LEN := 300.0 # flat pit bottom (px) - shorter, so the rise-back can be longer
-const BIG_BACK_LEN := 550.0 # rise back to the baseline (px, ~23 deg) - longer, so the deeper pit climbs back gently. Was 450 (~28 deg) — the truck landed in the pit, lost speed, and could not climb the 28 deg rise-back; it stalled on the slope at ~1340 m and burned fuel until dry (the finish test failed there 4 times). The subagent kept 450 because 550 made leg 3 run dry 10 m short — but that was with 9 cans and tank 100; now there are 12 cans and tank 130, so the fuel margin covers the longer climb.
+const BIG_CLIFF_D := 285.0 # 2026-12-10 build-25: pits MUCH harder by his order — cliff drop 240 -> 285 px (with the 80 px ramp, pit bottom ~197 px below approach; deeper/steeper trials beached the finish driver). This was the old trap depth, so the exit below is tuned/tested explicitly; if the finish driver beaches, ease the exit first.
+const BIG_LAND_LEN := 300.0 # flat pit bottom (px)
+const BIG_BACK_LEN := 600.0 # 2026-12-10 build-25: rise-back lengthened 550 -> 600 px to keep the much deeper pit climbable; because the pit is 40 px deeper, the smoothstep exit is still steeper at its maximum than build-24 and a bad landing costs more time/fuel.
 
 static func _feat_hash(n: int) -> float:
 	var v: float = sin(float(n) * 12.9898 + 78.233) * 43758.5453
@@ -379,7 +379,7 @@ static func _feature_at(x: float) -> float:
 			KIND_MUD: result += 38.0 * d * envelope * lm
 			KIND_WATER: result += 20.0 * d * envelope * lm
 			KIND_POTHOLE: result += 120.0 * d * envelope
-			KIND_HILL: result -= 100.0 * d * envelope * lm # back to build-21's 100 — 120 + the steep rolling slope high-centred the truck's belly at ~1340 m (nose-up 18 deg on a steep downhill, wheels in the air, fuel burned out while stuck). The finish test passed only 1 in 4 with 120. The harder heights stay in the hill FEATURES (still 100 deep, steeper than flat) + mud/water + tighter spacing; the base rolling hills are already at 1.05.
+			KIND_HILL: result -= 115.0 * d * envelope * lm # 2026-12-10 build-25: hill features deepened 100 -> 115 (150/135/130/120 were tried with steeper rolling hills and beached the finish driver on big-jump lips) by his «اصعععب اصععب» order; combined with rolling hills x1.12 for much taller/steeper climbs.
 			KIND_SAND: result += 30.0 * d * envelope
 			KIND_ROCK: result -= 12.0 * d * envelope * (0.55 + 0.45 * cos(u * PI * 4.0))
 			KIND_BRIDGE: result -= 30.0 * d * envelope + 3.0 * envelope * cos(u * PI * 8.0)

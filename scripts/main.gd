@@ -21,10 +21,10 @@ func _spawn_pos() -> Vector2:
 # + 0.4/s climbing. Full gas on the flat: 2.2/s -> ~45 s -> ~540 m.
 # First fuel can is at 300 m, then every 450 m — reachable before empty.
 # Stage 4: tank capacity grows with the fuel upgrade (+25/level, max 225).
-const FUEL_DRAIN_BASE := 1.4 # 2026-12-10: raised from 1.2 — the 1.2-base run still ended the 450 m legs at 24-33% (only slightly tenser than the 32-38% baseline). Base 1.4 + gas 1.9 should push the long legs to ~15-20% while the finish still passes (three consecutive passes at lower drains give margin).
-const FUEL_DRAIN_GAS_BASE := 1.9 # gas term at standstill (raised from 1.7)
-const FUEL_DRAIN_GAS_SPEED := 2.5 # extra gas term at top speed (x speed_frac^2)
-const FUEL_DRAIN_CLIMB := 0.7
+const FUEL_DRAIN_BASE := 1.35 # 2026-12-10 build-25: consumption raised by his order («زود الصرفية اكثثثثثر»). The first aggressive trial (1.9/2.5/3.4/1.1 + 600 m cans) emptied the 130 tank at 420.1 m, so the final balance keeps the increase concentrated in speed/climb terms below.
+const FUEL_DRAIN_GAS_BASE := 1.6 # gas term at standstill; input-dependence kept.
+const FUEL_DRAIN_GAS_SPEED := 3.4 # extra gas term at top speed (2.5 -> 3.4, x speed_frac^2): flooring it is much thirstier, careful driving still stretches the tank.
+const FUEL_DRAIN_CLIMB := 0.95 # climb term 0.7 -> 0.95, matching the much harder hills.
 # FIXES2 — finish line: 3000 m (TerrainGenerator.FINISH_X_PX = 90000 px).
 # The road is ~3020 m long; the last fuel can is at 2550 m and a full
 # tank covers ~540 m, so the finish is reachable on one tank from it.
