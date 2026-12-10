@@ -71,6 +71,7 @@ const T_BAUMGARTE := 0.2
 # too easily — the old code is kept, only this number gates it).
 const HCR_AIR_SPIN := 3.6
 const HCR_GROUND_ASSIST := 0.45      # fraction of the old slope-following torque (1.0 = old behaviour)
+const HCR_TORQUE_MULT := 0.90        # engine torque in HCR mode (1.0 = old) — harder climbs: the truck needs momentum
 const HCR_REACTION := 0.16           # engine-torque reaction on the chassis on the ground (old: 0.08)
 const AIR_SPIN_CAP_DECEL := 24.0 # rad/s^2; ease excess spin instead of snapping angular velocity
 
@@ -369,6 +370,8 @@ func _physics_process(dt: float) -> void:
 	var top_ms: float = T_TOP_SPEED_MS * max_speed_px / REF_MAX_SPEED_PX / td
 	var top_w: float = top_ms / wheel_r_m
 	var torque_px: float = T_TORQUE * (engine_torque / REF_ENGINE_TORQUE) * px2 / td2
+	if TerrainGenerator.HCR_MODE:
+		torque_px *= HCR_TORQUE_MULT
 	var brake_px: float = T_BRAKE_TORQUE * (cfg.BRAKE_TORQUE / REF_BRAKE_TORQUE) * px2 / td2
 	var coast_px: float = T_COAST_TORQUE * px2 / td2
 

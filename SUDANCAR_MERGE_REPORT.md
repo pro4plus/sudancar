@@ -909,3 +909,24 @@ further apart. This supersedes the build-23 flip cancellation.
 - Caveat: margins are thin by design (worst ~6%); the test driver
   holds gas whenever grounded, so a human feathering/coasting burns
   less. His phone verdict is the acceptance test.
+
+## Build-27 — HCR v2 as-is, fuel exactly as ordered (2026-12-10)
+
+- HCR v2 applied as-is from his zip: steeper hills
+  (`HCR_SCALE_START` 0.36 / `HCR_SCALE_GAIN` 0.70), ridges that
+  launch the truck, solid rocks/boulders on the road, weaker engine
+  (`HCR_TORQUE_MULT` 0.90, steep climbs need momentum), wheelie
+  bonus, and pedal air control.
+- Fuel kept exactly as he ordered: drain BASE 1.38 / GAS_BASE 1.62 /
+  GAS_SPEED 3.65 / CLIMB 0.98, with 6 HCR cans at
+  [550, 1075, 1550, 2000, 2425, 2750] m. No fuel easing and no
+  terrain easing were shipped.
+- Fuel was NOT finish-tested, by his instruction: «لا تختبر الوقود
+  اختبر فقط اللعبة الوقود انا بختبره» — he tests the fuel himself
+  on his phone.
+- Only test run: autotest completed without crashing —
+  **210.8 m / 38 coins, fuel 66%**; AIR-TEST airborne events 21,
+  max_air 2.10 s, total_air 3.31 s, max_air_rot 173 deg, flips=0.
+- Temporary test instrumentation removed; `test_finish_mod` restored
+  to `fuel_max = 100000.0`; grep verified no TEMP-BUILD27 /
+  _temp_build27 / FUEL-CAN markers remain.

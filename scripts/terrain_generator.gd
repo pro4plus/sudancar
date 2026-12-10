@@ -37,10 +37,17 @@ const HCR_MODE := true
 const HCR_FLAT_START_X := 600.0      # flat until here (~20 m)
 const HCR_FADE_IN_PX := 1800.0       # hills fade in over this length
 const HCR_DIFFICULTY_LEN_PX := 89400.0 # distance over which difficulty rises 0 -> 1 (to ~3000 m)
-const HCR_SCALE_START := 0.30        # hill scale at the start (gentle)
-const HCR_SCALE_GAIN := 0.62         # extra scale reached by the finish
+const HCR_SCALE_START := 0.36        # hill scale at the start (was 0.30 — he said the cars cross too easily)
+const HCR_SCALE_GAIN := 0.70         # extra scale reached by the finish (was 0.62)
 const HCR_BUMP_FIRST_X := 6000.0     # first small bump (~200 m)
 const HCR_BUMP_SPACING := 1250.0     # one slot per ~42 m, ~55% of slots hold a bump
+# 2026-12-10 harder pass (his: «السيارات تتخطى العقبات والمرتفعات بسهولة»):
+# RIDGES = steep mesa-like climbs (rise 25 deg, plateau, then a 34 deg
+# drop-off that launches the truck); ROCKS = solid boulders on the road.
+const HCR_RIDGE_FIRST_X := 9000.0    # first ridge (~300 m)
+const HCR_RIDGE_SPACING := 3000.0    # one slot per ~100 m, 75% hold a ridge
+const HCR_ROCK_FIRST_X := 4500.0     # first boulder (~150 m)
+const HCR_ROCK_SPACING := 700.0      # one slot per ~23 m; chance rises 25% -> 65%
 
 # Stage 6: the selected environment (set by Main / MainMenu from the save
 # before the terrain is built; --autotest-env=<id> overrides it in-memory
@@ -211,7 +218,7 @@ static func _hcr_ground_y(x: float) -> float:
 		+ 15.0 * sin(x * 0.00900 + 1.7)
 	y *= scale
 	y *= smoothstep(0.0, 1.0, (x - HCR_FLAT_START_X) / HCR_FADE_IN_PX)
-	return y + _hcr_bump_at(x)
+	return y + _hcr_bump_at(x) + _hcr_ridge_at(x)
 
 # Small rounded humps (rocks / road bumps) — the only discrete obstacle
 # in HCR mode. Height 12-28 px, 180-320 px wide, growing a little with
@@ -236,6 +243,29 @@ static func _hcr_bump_at(x: float) -> float:
 		var h: float = (12.0 + 16.0 * _feat_hash(k * 29 + 1)) * grow
 		result -= h * env # negative y = raised
 	return result
+
+# Ridge: smoothstep rise over 3.2x its height (<= 25 deg), a plateau,
+# then a smoothstep drop over 2.2x its height (<= 34 deg) — the steep
+# side is what throws the truck into the air. Height 110-250 px scaled
+# 0.7 -> 1.3 with distance. Window <= ~2150 px, slot spacing 3000 px.
+static func _hcr_ridge_at(x: float) -> float:
+	if x < HCR_RIDGE_FIRST_X - 300.0:
+		return 0.0
+	var idx: int = int(floor((x - HCR_RIDGE_FIRST_X) / HCR_RIDGE_SPACING))
+	var result := 0.0
+	for k in range(maxi(0, idx - 1), idx + 2):
+		if _feat_hash(k * 41 + 5) < 0.25:
+			continue
+		var c: float = HCR_RIDGE_FIRST_X + float(k) * HCR_RIDGE_SPACING \
+			+ (_feat_hash(k * 13 + 8) - 0.5) * 500.0
+		var d: float = clampf((c - HCR_FLAT_START_X) / HCR_DIFFICULTY_LEN_PX, 0.0, 1.0)
+		var hgt: float = (110.0 + 140.0 * _feat_hash(k * 37 + 2)) * (0.7 + 0.6 * d)
+		var l1: float = hgt * 3.2
+		var plat: float = 150.0 + 250.0 * _feat_hash(k * 11 + 4)
+		var l2: float = hgt * 2.2
+		result += hgt * (smoothstep(0.0, 1.0, (x - c) / l1) \
+			- smoothstep(0.0, 1.0, (x - (c + l1 + plat)) / l2))
+	return -result
 
 static func _feat_hash(n: int) -> float:
 	var v: float = sin(float(n) * 12.9898 + 78.233) * 43758.5453
@@ -468,8 +498,73 @@ func _ready() -> void:
 	_build_surface_patches()
 	_build_boost_pads()
 	_build_warning_signs()
+	_build_rocks()
 	_build_background()
 	_build_finish_line()
+
+# HCR mode boulders: solid StaticBody2D rocks (convex polygon) standing
+# on the road. Height 26-64 px (the wheel radius is ~40 px), more frequent
+# and bigger with distance, never on a steep slope, never near a fuel can.
+# Some come as a pair with a smaller second rock ~150 px later.
+func _build_rocks() -> void:
+	if not HCR_MODE:
+		return
+	var keep_clear: Array[float] = []
+	# Build-27 merge: keep rocks clear of the actual build-26 HCR can grid,
+	# not the zip's older build-25 grid.
+	for dm in CollectiblesManager.FUEL_DISTANCES_HCR_M:
+		keep_clear.append(float(dm) / METERS_PER_PX)
+	var max_k: int = int((FINISH_X_PX - 1500.0 - HCR_ROCK_FIRST_X) / HCR_ROCK_SPACING)
+	for k in range(max_k + 1):
+		var d: float = clampf((HCR_ROCK_FIRST_X + float(k) * HCR_ROCK_SPACING - HCR_FLAT_START_X) / HCR_DIFFICULTY_LEN_PX, 0.0, 1.0)
+		if _feat_hash(k * 53 + 9) > 0.25 + 0.40 * d:
+			continue
+		var x: float = HCR_ROCK_FIRST_X + float(k) * HCR_ROCK_SPACING + (_feat_hash(k * 59 + 2) - 0.5) * 300.0
+		var near_can := false
+		for cx in keep_clear:
+			if absf(x - cx) < 350.0:
+				near_can = true
+		if near_can:
+			continue
+		var slope: float = (ground_y(x + 60.0) - ground_y(x - 60.0)) / 120.0
+		if absf(slope) > 0.42:
+			continue
+		var w: float = 90.0 + 70.0 * _feat_hash(k * 61 + 4)
+		var h: float = (26.0 + 26.0 * _feat_hash(k * 67 + 6)) * (0.8 + 0.4 * d)
+		_add_rock(x, w, minf(h, 64.0))
+		if _feat_hash(k * 71 + 1) > 0.72:
+			var x2: float = x + 150.0 + 40.0 * _feat_hash(k * 73 + 3)
+			if absf((ground_y(x2 + 60.0) - ground_y(x2 - 60.0)) / 120.0) <= 0.42:
+				_add_rock(x2, w * 0.7, minf(h * 0.75, 64.0))
+
+func _add_rock(x: float, w: float, h: float) -> void:
+	var gy: float = ground_y(x)
+	var pts := PackedVector2Array([
+		Vector2(-w * 0.5, 0.0), Vector2(-w * 0.35, -h * 0.8), Vector2(-w * 0.1, -h),
+		Vector2(w * 0.25, -h * 0.9), Vector2(w * 0.5, 0.0),
+		Vector2(w * 0.5, 16.0), Vector2(-w * 0.5, 16.0)])
+	var body := StaticBody2D.new()
+	body.position = Vector2(x, gy)
+	body.rotation = atan2(ground_y(x + w * 0.5) - ground_y(x - w * 0.5), w)
+	var mat := PhysicsMaterial.new()
+	mat.friction = 0.9
+	mat.bounce = 0.0
+	body.physics_material_override = mat
+	var col := CollisionShape2D.new()
+	var shape := ConvexPolygonShape2D.new()
+	shape.points = pts
+	col.shape = shape
+	body.add_child(col)
+	var vis := Polygon2D.new()
+	vis.polygon = pts
+	vis.color = Color(0.40, 0.38, 0.36)
+	body.add_child(vis)
+	var hl := Polygon2D.new()
+	hl.polygon = PackedVector2Array([
+		pts[1], pts[2], pts[3], Vector2(w * 0.2, -h * 0.55), Vector2(-w * 0.25, -h * 0.5)])
+	hl.color = Color(0.55, 0.53, 0.50)
+	body.add_child(hl)
+	add_child(body)
 
 # 2026-12-09 — mud patches (dirt) and water puddles (asphalt): a
 # coloured band hugging the road surface at each mud/water feature,

@@ -528,8 +528,24 @@ func _check_distance_milestones() -> void:
 
 # V1.5: rewards are settled only on an upright wheel landing.
 var _reward_air_time: float = 0.0
+var _wheelie_t: float = 0.0 # HCR fun: seconds the front wheels have been up while the rear ones drive
 var _reward_air_rotation: float = 0.0
 var _reward_roof_contact: bool = false
+
+# Wheelie bonus (Hill Climb Racing has one): rear wheels on the road, front
+# wheels off it for at least 1 s while moving. Paid when the front lands.
+func _update_wheelie(delta: float) -> void:
+	var rear_on: bool = vehicle.rear_wheel.get_contact_count() > 0
+	var front_off: bool = vehicle.front_wheel.get_contact_count() == 0
+	if rear_on and front_off and speed_kmh > 8.0:
+		_wheelie_t += delta
+		return
+	if _wheelie_t >= 1.0 and rear_on:
+		var reward: int = mini(60, int(_wheelie_t * 12.0))
+		collectibles.coins_collected += reward
+		hud.show_reward("ويلي", reward)
+		audio.play_coin()
+	_wheelie_t = 0.0
 
 func _update_stunt_reward(delta: float, airborne: bool) -> void:
 	if airborne:
@@ -594,6 +610,7 @@ func _process(delta: float) -> void:
 		var airborne: bool = vehicle.rear_wheel.get_contact_count() == 0 \
 			and vehicle.front_wheel.get_contact_count() == 0
 		_update_stunt_reward(delta, airborne)
+		_update_wheelie(delta)
 		# FIXES2: street air tracking (autotest): count + time every
 		# both-wheels-off moment, so the jump fix can be measured
 		# before/after on the real street, not just the test track.
@@ -845,6 +862,7 @@ func restart_run() -> void:
 	vehicle.reset_to(_spawn_pos())
 	vehicle.engine_disabled = false
 	flip_timer = 0.0
+	_wheelie_t = 0.0
 	_inv_slow_timer = 0.0
 	game_over = false
 	_banked = false
