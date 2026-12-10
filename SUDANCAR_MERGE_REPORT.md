@@ -853,3 +853,59 @@ Fuel % on arrival at each can:
 - Temp validation changes (test_finish_mod fuel_max 130.0, [FUEL-CAN] print, early fuel/stuck fail exits) all REVERTED — test_finish_mod is back to fuel_max 100000.0; verified by grep (no TEMP BUILD25 / FUEL-CAN / _b25 markers).
 - NOT changed: flip (spin 0.0), lean, wheel droop clamp, oil slicks, washboard, fuel warning, difficulty progression, buildings offset +80, the 9 vehicles, menu/UI, Arabic PNGs, version 1.6 / code 6.
 - Caveat: the 1000 m can margin is thin (3.5% / 7.3%) and big-jump landings remain the flaky spot in the sandbox; the two final passes were consecutive on the shipped config, but his phone verdict is the acceptance test.
+
+## Build-26 — HCR mode applied as-is + harder fuel (2026-12-10)
+
+His order, after being warned it brings back air rotation and removes
+the obstacles: «طبقه وضع hcr زي ماهو وزود صرفية الوقود وبعد مسافات علب
+الوقود» — apply HCR as-is, raise fuel consumption, space the cans
+further apart. This supersedes the build-23 flip cancellation.
+
+- **HCR applied exactly as uploaded** (zip `sudancar-hcr_0_zq46.zip`,
+  based on build-25; diff confirmed only 4 scripts changed, all
+  HCR-gated): `HCR_MODE := true` — continuous hills growing to ~37°
+  (HCR_SCALE_START 0.30 + HCR_SCALE_GAIN 0.62), small bumps after
+  ~200 m; pits/cliffs/mud/water/oil/washboard/boost/big-jump removed
+  in this mode; air rotation back (HCR_AIR_SPIN 3.6, gas nose-up /
+  brake nose-down), HCR_GROUND_ASSIST 0.45, HCR_REACTION 0.16; roof
+  game-over 0.7 s; rescue teleport off. `HCR_MODE_NOTES.md` copied
+  into the tree. Revert = `HCR_MODE := false` (old course untouched).
+  hud.gd, vehicles, menu/UI, Arabic PNGs, version 1.6/code 6,
+  buildings +80, lean and wheel droop clamp unchanged.
+- **Fuel drain raised above build-25 on every term** (input-dependence
+  kept): BASE 1.35 -> **1.38**, GAS_BASE 1.6 -> **1.62**, GAS_SPEED
+  3.4 -> **3.65**, CLIMB 0.95 -> **0.98**. Rates: coasting 1.38/s,
+  gentle gas ~2.6/s, full gas at top speed 6.65/s flat / 7.63/s
+  climbing (typical achieved ~4.3/s). First trial (1.45/1.75/4.4/
+  1.15 + 550 m grid) emptied the tank before every can and died at
+  2545.8 m; second (1.4/1.65/3.8/1.0) died at 2078.7 m. The steep
+  late HCR climbs burn ~0.20%/m of tank, so a 500 m late leg empties
+  the tank even at build-25 drain — the shipped values are the
+  hardest that pass twice.
+- **Cans further apart**: the 3 ex-airborne cans are OFF in HCR mode
+  (on the road they split legs to 155-365 m); one deliberate road
+  grid `FUEL_DISTANCES_HCR_M = [550, 1075, 1550, 2000, 2425, 2750]`
+  — legs 550/525/475/450/425/325 m + 250 m to the finish, 8 cans ->
+  6. Early legs longest (gentle hills), late legs shorter (steep
+  climbs burn more per metre). Non-HCR mode keeps the build-25 grid
+  + airborne cans unchanged.
+- **Validation (real tank 130, smart driver, flip boost off)** —
+  fuel % remaining at each can, two consecutive passes:
+  - Pass 1: **3000.4 m / 833 coins** — cans 10.1 / 6.8 / 13.0 /
+    13.5 / 9.0 / 36.5%.
+  - Pass 2: **3000.2 m / 829 coins** — cans 11.2 / 5.7 / 14.1 /
+    17.7 / 11.5 / 35.7%.
+  - Baseline for comparison (HCR as uploaded, build-25 drain, 8 road
+    cans): finished with margins 17-71% — build-26 fuel is far
+    tenser. Worst margin is the 1075 m can (6.8% / 5.7%).
+  - Autotest: **218.0 m / 38 coins, fuel 65%**; AIR-TEST airborne
+    events 31, max_air 0.60 s, total_air 2.40 s, max_air_rot 18 deg,
+    flips=0 (flips now allowed by his choice; none occurred).
+    Post-revert rerun: 218.3 m / 38, fuel 65%, max_air_rot 16 deg.
+- Temp validation changes (test_finish_mod fuel_max 130.0, [FUEL-CAN]
+  print, early game-over fail exit) all REVERTED — test_finish_mod
+  back to fuel_max 100000.0, verified by grep (no TEMP-BUILD26 /
+  FUEL-CAN markers).
+- Caveat: margins are thin by design (worst ~6%); the test driver
+  holds gas whenever grounded, so a human feathering/coasting burns
+  less. His phone verdict is the acceptance test.

@@ -38,6 +38,15 @@ const FUEL_DISTANCES_M := [500.0, 1000.0, 1500.0, 2000.0, 2650.0] # 2026-12-10 b
 # 225 m ground leg to the next ground can. Fuel tension tied to skill.
 const FUEL_AIR_JUMPS: Array[int] = [59, 83, 107] # big-jump slots (k%24==11): ~1325 m, ~1845 m, ~2365 m
 const FUEL_AIR_HEIGHT := 140.0 # px above the jump crest — was 180: at 180 the truck had to fly extra high to grab the can and sometimes landed badly in the pit (stuck at 1329 m after grabbing it). 140 matches the highest coin arcs, which the truck already reaches on its normal jump flight — the can is grabbed on the way up, not by flying higher.
+# 2026-12-10 build-26 (HCR mode): cans further apart by his order
+# («بعد مسافات علب الوقود»). HCR has no big jumps, so the airborne
+# cans are OFF in HCR mode (on the road they were just extra relief
+# splitting legs to 155-365 m); instead one deliberate road grid:
+# legs 550/525/475/450/425/325 m + 250 m to the finish. Early legs are
+# the longest (gentle hills burn less per metre), late legs shorter
+# because the steep HCR climbs burn ~0.20%/m of tank (a 500 m late
+# leg empties the tank even at build-25 drain). 8 cans -> 6.
+const FUEL_DISTANCES_HCR_M := [550.0, 1075.0, 1550.0, 2000.0, 2425.0, 2750.0]
 
 var coins_collected := 0
 
@@ -120,13 +129,17 @@ func _build() -> void:
 			var rpy: float = rcrest_y - 140.0 - float(2 - absi(i - 2)) * 30.0
 			_add_coin(Vector2(rpx, rpy))
 	# Fuel cans at fixed distances along the road.
-	for d in FUEL_DISTANCES_M:
+	var fuel_distances: Array = FUEL_DISTANCES_HCR_M if TerrainGenerator.HCR_MODE else FUEL_DISTANCES_M
+	for d in fuel_distances:
 		var px: float = d / TerrainGenerator.METERS_PER_PX
 		_add_can(Vector2(px, TerrainGenerator.ground_y(px) - 70.0))
 	# Airborne fuel cans above the big-jump crests (risk/reward).
-	for jk in FUEL_AIR_JUMPS:
-		var jx: float = TerrainGenerator._center(jk)
-		_add_can(Vector2(jx, TerrainGenerator.ground_y(jx) - FUEL_AIR_HEIGHT))
+	# HCR mode: no big jumps and no air cans — the road grid above
+	# is the whole fuel layout (build-26, cans further apart).
+	if not TerrainGenerator.HCR_MODE:
+		for jk in FUEL_AIR_JUMPS:
+			var jx: float = TerrainGenerator._center(jk)
+			_add_can(Vector2(jx, TerrainGenerator.ground_y(jx) - FUEL_AIR_HEIGHT))
 
 func _disc(parent: Node, pos: Vector2, radius: float, color: Color) -> Polygon2D:
 	var pts := PackedVector2Array()

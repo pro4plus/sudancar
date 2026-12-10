@@ -61,6 +61,17 @@ const T_WHEEL_ANG_DAMP := 0.02
 const T_REVERSE_BELOW_MS := 1.2 # brake held below this speed = reverse
 const T_REVERSE_FRAC := 0.28    # reverse top speed (fraction of forward)
 const T_BAUMGARTE := 0.2
+# HCR MODE driving feel (only used while TerrainGenerator.HCR_MODE is true).
+# Hill Climb Racing: in the air the pedals steer the car (gas = nose up,
+# brake = nose down), on the ground the body is not auto-levelled onto the
+# slope and the engine reaction lifts the nose a little on gas.
+# HCR_AIR_SPIN is the target spin in rad/s (game seconds, already scaled for
+# TIME_DILATION): 3.6 = one full flip in ~1.75 s of air. Set it to 0.0 to
+# turn air control off again (he cancelled it once because the truck flipped
+# too easily — the old code is kept, only this number gates it).
+const HCR_AIR_SPIN := 3.6
+const HCR_GROUND_ASSIST := 0.45      # fraction of the old slope-following torque (1.0 = old behaviour)
+const HCR_REACTION := 0.16           # engine-torque reaction on the chassis on the ground (old: 0.08)
 const AIR_SPIN_CAP_DECEL := 24.0 # rad/s^2; ease excess spin instead of snapping angular velocity
 
 # World scale: 1 m = 94.8 px (a Hilux is 4.4 m = 417 px). Local to the
@@ -406,7 +417,7 @@ func _physics_process(dt: float) -> void:
 	# yet still leaves the big jump with enough nose-up to
 	# complete the 360 (0.30 left it 8 deg short at 352 deg).
 	# In the air the reaction stays 0.0 (manual pitch owns it).
-	var reaction: float = 0.0 if airborne else 0.08
+	var reaction: float = 0.0 if airborne else (HCR_REACTION if TerrainGenerator.HCR_MODE else 0.08)
 	# 2026-12-09 — mud / water surfaces (his order). Mud (dirt roads):
 	# heavy drag + weak engine, so the truck struggles to climb out.
 	# Water (asphalt): the tyres slip, so the drive torque drops and
@@ -496,7 +507,8 @@ func _physics_process(dt: float) -> void:
 		var x: float = chassis.global_position.x
 		var slope: float = atan2(TerrainGenerator.ground_y(x + 100.0) - TerrainGenerator.ground_y(x - 100.0), 200.0)
 		var error: float = wrapf(slope - chassis.rotation, -PI, PI)
-		chassis.apply_torque(_chassis_inertia * clampf(error * 9.0 - chassis.angular_velocity * 4.0, -8.0, 8.0))
+		var assist_k: float = HCR_GROUND_ASSIST if TerrainGenerator.HCR_MODE else 1.0
+		chassis.apply_torque(_chassis_inertia * clampf(error * 9.0 * assist_k - chassis.angular_velocity * 4.0, -8.0, 8.0))
 	# Low-speed traction recovery: front axle assists only when struggling.
 	if not airborne and (want_gas or reverse) and speed < 120.0:
 		var assist: float = 1.0 - speed / 120.0
@@ -529,7 +541,8 @@ func _physics_process(dt: float) -> void:
 		var direction: float = float(want_brake) - float(want_gas)
 		_air_input = move_toward(_air_input, direction, 12.0 * dt)
 		var agility: float = clampf(cfg.AIR_CONTROL_TORQUE / REF_AIR_TORQUE / _mass_k, 0.80, 1.20)
-		var target_spin: float = _air_input * 0.0 * agility
+		var spin_rate: float = HCR_AIR_SPIN if TerrainGenerator.HCR_MODE else 0.0
+		var target_spin: float = _air_input * spin_rate * agility
 		var acceleration: float = clampf((target_spin - chassis.angular_velocity) * 8.0, -20.0, 20.0)
 		# No forced flip or automatic upright snap; release gently damps spin.
 		if direction == 0.0 and absf(_air_input) < 0.01:

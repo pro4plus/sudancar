@@ -21,10 +21,10 @@ func _spawn_pos() -> Vector2:
 # + 0.4/s climbing. Full gas on the flat: 2.2/s -> ~45 s -> ~540 m.
 # First fuel can is at 300 m, then every 450 m — reachable before empty.
 # Stage 4: tank capacity grows with the fuel upgrade (+25/level, max 225).
-const FUEL_DRAIN_BASE := 1.35 # 2026-12-10 build-25: consumption raised by his order («زود الصرفية اكثثثثثر»). The first aggressive trial (1.9/2.5/3.4/1.1 + 600 m cans) emptied the 130 tank at 420.1 m, so the final balance keeps the increase concentrated in speed/climb terms below.
-const FUEL_DRAIN_GAS_BASE := 1.6 # gas term at standstill; input-dependence kept.
-const FUEL_DRAIN_GAS_SPEED := 3.4 # extra gas term at top speed (2.5 -> 3.4, x speed_frac^2): flooring it is much thirstier, careful driving still stretches the tank.
-const FUEL_DRAIN_CLIMB := 0.95 # climb term 0.7 -> 0.95, matching the much harder hills.
+const FUEL_DRAIN_BASE := 1.38 # 2026-12-10 build-26 (HCR mode): consumption raised again by his order («زود صرفية الوقود»). HCR hills burn more per metre late (steep climbs), so the increase is concentrated in the speed/climb terms; input-dependence kept — careful driving still stretches the tank.
+const FUEL_DRAIN_GAS_BASE := 1.62 # gas term at standstill (1.6 -> 1.62).
+const FUEL_DRAIN_GAS_SPEED := 3.65 # extra gas term at top speed (3.4 -> 3.65, x speed_frac^2): flooring it is much thirstier.
+const FUEL_DRAIN_CLIMB := 0.98 # climb term 0.95 -> 0.98, matching the steep late HCR hills.
 # FIXES2 — finish line: 3000 m (TerrainGenerator.FINISH_X_PX = 90000 px).
 # The road is ~3020 m long; the last fuel can is at 2550 m and a full
 # tank covers ~540 m, so the finish is reachable on one tank from it.
@@ -689,7 +689,9 @@ func _process(delta: float) -> void:
 		else:
 			flip_timer = 0.0
 		hud.set_flip_visible((flip_timer > 0.3 or _inv_slow_timer > 0.3) and not game_over)
-		if flip_timer > 2.5:
+		# HCR mode: the driver's head hits the road almost at once when the
+		# truck lands on its roof (0.7 s), instead of the old 2.5 s.
+		if flip_timer > (0.7 if TerrainGenerator.HCR_MODE else 2.5):
 			_end_run("flip")
 		# SOLVE (2026-12-07): inverted-and-wedged detector. The 2 s
 		# rule above misses a truck that rolls/flips slowly into a pit
@@ -735,7 +737,9 @@ func _process(delta: float) -> void:
 		# truck is moving (even a slow climb moves > 5 px in 3 s),
 		# so normal driving is untouched.
 		var _want_gas3: bool = vehicle.gas or vehicle.auto_gas or vehicle.reverse
-		if _want_gas3 and speed_kmh < 1.5:
+		# HCR mode: no teleport rescues — stalling on a hill is part of the
+		# challenge (the old nudges were there to free the truck from pit lips).
+		if _want_gas3 and speed_kmh < 1.5 and not TerrainGenerator.HCR_MODE:
 			if absf(vehicle.chassis.global_position.x - _stuck_x) < 5.0:
 				_stuck_timer += delta
 			else:
@@ -764,7 +768,7 @@ func _process(delta: float) -> void:
 	# far more than 300 px in 5 s (even the steepest climb does ~500 px),
 	# so normal driving is untouched.
 	var _want_gas4: bool = vehicle.gas or vehicle.auto_gas or vehicle.reverse
-	if _want_gas4:
+	if _want_gas4 and not TerrainGenerator.HCR_MODE:
 		_progress_timer += delta
 		if _progress_timer >= 5.0:
 			if max_x - _progress_x < 300.0:
@@ -790,11 +794,11 @@ func _update_fuel(delta: float) -> void:
 	# 2026-12-10: INPUT-DEPENDENT drain. The rate now depends on HOW
 	# the player drives: coasting sips (base only), gentle gas at
 	# moderate speed is moderate, and full gas at top speed is
-	# thirsty (gas term grows with speed squared). Measured rates:
-	# coasting 0.5/s, gentle gas ~2.2/s, full gas at top speed
-	# 4.1/s climbing (3.5/s flat). A reckless driver flooring it
-	# everywhere burns ~8x a coasting one — fuel management IS the
-	# driving skill now.
+	# thirsty (gas term grows with speed squared). Build-26 rates:
+	# coasting 1.38/s, gentle gas ~2.6/s, full gas at top speed
+	# 6.65/s flat / 7.63/s climbing (typical achieved ~4.3/s).
+	# A reckless driver flooring it everywhere burns several times
+	# a coasting one — fuel management IS the driving skill now.
 	var rate: float = FUEL_DRAIN_BASE
 	if want_gas:
 		var speed_ms: float = absf(vehicle.chassis.linear_velocity.x) * TerrainGenerator.METERS_PER_PX

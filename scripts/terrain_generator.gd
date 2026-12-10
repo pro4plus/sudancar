@@ -24,6 +24,24 @@ const FINISH_X_PX := 90000.0
 # tuning value — the terrain friction every vehicle's tyres meet.
 const GROUND_FRICTION := 1.0
 
+# ------------------------------------------------------------------
+# HCR MODE (2026-12-10, his order: «خلي اللعبة نفس Hill Climb»).
+# true  = Hill Climb Racing style road: ONE continuous procedural hill
+#         profile whose height and steepness grow with distance, plus
+#         small rounded bumps late on. No pits, cliffs, mud, water, oil,
+#         washboard, boost pads or big-jump ramp. Hills ARE the obstacle,
+#         and the air time comes from steep crests, like the original.
+# false = the previous street layout (all the old features, untouched).
+# ------------------------------------------------------------------
+const HCR_MODE := true
+const HCR_FLAT_START_X := 600.0      # flat until here (~20 m)
+const HCR_FADE_IN_PX := 1800.0       # hills fade in over this length
+const HCR_DIFFICULTY_LEN_PX := 89400.0 # distance over which difficulty rises 0 -> 1 (to ~3000 m)
+const HCR_SCALE_START := 0.30        # hill scale at the start (gentle)
+const HCR_SCALE_GAIN := 0.62         # extra scale reached by the finish
+const HCR_BUMP_FIRST_X := 6000.0     # first small bump (~200 m)
+const HCR_BUMP_SPACING := 1250.0     # one slot per ~42 m, ~55% of slots hold a bump
+
 # Stage 6: the selected environment (set by Main / MainMenu from the save
 # before the terrain is built; --autotest-env=<id> overrides it in-memory
 # for verification). Visuals only — physics and ground_y() are identical
@@ -57,6 +75,8 @@ const CURB_COLOR := Color(0.55, 0.53, 0.48)
 static func ground_y(x: float) -> float:
 	if x < 600.0:
 		return 0.0
+	if HCR_MODE:
+		return _hcr_ground_y(x)
 	var growth: float = 0.25 + 0.75 * clampf((x - 600.0) / 40000.0, 0.0, 1.0)
 	var y: float = 55.0 * sin(x * 0.0021) \
 		+ 140.0 * sin(x * 0.00083 + 1.3) \
@@ -177,6 +197,46 @@ const BIG_CLIFF_D := 285.0 # 2026-12-10 build-25: pits MUCH harder by his order 
 const BIG_LAND_LEN := 300.0 # flat pit bottom (px)
 const BIG_BACK_LEN := 600.0 # 2026-12-10 build-25: rise-back lengthened 550 -> 600 px to keep the much deeper pit climbable; because the pit is 40 px deeper, the smoothstep exit is still steeper at its maximum than build-24 and a bad landing costs more time/fuel.
 
+# HCR road profile. Four incommensurate sine waves (long swell, main
+# hills, small rolls, texture) give endless non-repeating terrain; the
+# whole sum is scaled by a difficulty factor that climbs with distance,
+# so the first ~300 m are gentle (max ~14 deg) and the last stretch is
+# steep (p99 ~35 deg). Measured in Python from this same formula.
+static func _hcr_ground_y(x: float) -> float:
+	var d: float = clampf((x - HCR_FLAT_START_X) / HCR_DIFFICULTY_LEN_PX, 0.0, 1.0)
+	var scale: float = HCR_SCALE_START + HCR_SCALE_GAIN * pow(d, 0.85)
+	var y: float = 300.0 * sin(x * 0.00085 + 1.1) \
+		+ 175.0 * sin(x * 0.00185 + 2.3) \
+		+ 62.0 * sin(x * 0.00390 + 0.4) \
+		+ 15.0 * sin(x * 0.00900 + 1.7)
+	y *= scale
+	y *= smoothstep(0.0, 1.0, (x - HCR_FLAT_START_X) / HCR_FADE_IN_PX)
+	return y + _hcr_bump_at(x)
+
+# Small rounded humps (rocks / road bumps) — the only discrete obstacle
+# in HCR mode. Height 12-28 px, 180-320 px wide, growing a little with
+# distance; max local slope ~26 deg so they jolt the truck but never act
+# as a wall. Windows never overlap (spacing 1250 +- 250 vs half <= 160).
+static func _hcr_bump_at(x: float) -> float:
+	if x < HCR_BUMP_FIRST_X:
+		return 0.0
+	var idx: int = int(round((x - HCR_BUMP_FIRST_X) / HCR_BUMP_SPACING))
+	var result := 0.0
+	for k in range(maxi(0, idx - 1), idx + 2):
+		if _feat_hash(k * 31 + 7) < 0.45:
+			continue
+		var c: float = HCR_BUMP_FIRST_X + float(k) * HCR_BUMP_SPACING \
+			+ (_feat_hash(k * 17 + 3) - 0.5) * 500.0
+		var half: float = 90.0 + 70.0 * _feat_hash(k * 23 + 9)
+		var u: float = (x - c) / half
+		if absf(u) >= 1.0:
+			continue
+		var env: float = (1.0 + cos(PI * u)) * 0.5
+		var grow: float = 0.5 + 0.5 * clampf((c - HCR_BUMP_FIRST_X) / 80000.0, 0.0, 1.0)
+		var h: float = (12.0 + 16.0 * _feat_hash(k * 29 + 1)) * grow
+		result -= h * env # negative y = raised
+	return result
+
 static func _feat_hash(n: int) -> float:
 	var v: float = sin(float(n) * 12.9898 + 78.233) * 43758.5453
 	return v - floor(v)
@@ -203,6 +263,8 @@ static func _obstacle_size(k: int) -> float:
 # by hash: kicker 20%, pothole 30%, mud/water 20%, bump/deep-pothole
 # 30%. Dirt envs get mud, asphalt envs get water + speed bumps.
 static func _feature_kind(k: int) -> int:
+	if HCR_MODE:
+		return KIND_FLAT # the old feature slots are all empty in HCR mode
 	# 2026-12-09 (reasonable difficulty) — BIG JUMP restored: one
 	# dedicated flip launch every 24 slots (k % 24 == 11, first at
 	# k=11, centre ~9980 px / ~333 m), with flat runway slots before
@@ -292,6 +354,8 @@ static func _late_mult(x: float) -> float:
 	return 1.0 + 0.25 * clampf((x - 45000.0) / 45000.0, 0.0, 1.0)
 
 static func surface_at(x: float) -> int:
+	if HCR_MODE:
+		return SURF_NORMAL # no mud / water / oil / boost surfaces in HCR mode
 	var idx: int = int(round((x - FEAT_FIRST_X) / FEAT_SPACING))
 	for k in range(maxi(0, idx - 1), idx + 2):
 		if absf(x - _center(k)) > _half(k):
