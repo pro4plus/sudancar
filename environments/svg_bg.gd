@@ -21,23 +21,34 @@ const CHUNK_W := 8000.0
 const STRIP_W := 96000.0
 const STRIP_H := 720.0
 const MOTION_SCALE := 0.5
+# Build-30 (his order: «الفراغ رجع اللي يخلي المباني كانها معلقة في
+# الهوا»): the strip is scaled up a little (buildings bigger, less
+# empty sky) and a dirt "skirt" fills from the building-base line to
+# the bottom of the screen, so where the hilly road dips below the
+# flat strip the gap reads as background ground, never as sky under
+# floating buildings. The terrain dirt covers the skirt wherever the
+# road is higher.
+const STRIP_SCALE := 1.12
+const BASE_STRIP_Y := 452.0 # building bases in strip coordinates
+const SINK := 52.0 # px the strip road sits below the terrain road line
 
 var env_id := "khartoum"
 var _layer: ParallaxLayer
+var _skirt: ColorRect
 
 func _process(_delta: float) -> void:
 	var cam := get_viewport().get_camera_2d()
 	if cam == null or _layer == null:
 		return
 	var road_screen: Vector2 = get_viewport().get_canvas_transform() * Vector2(cam.global_position.x, TerrainGenerator.ground_y(cam.global_position.x))
-	# 2026-12-09 — building bases measured on a gameplay screenshot:
-	# bases sat at screen y~490 while the terrain road line was at
-	# y~528 (a ~38 px float — the «hanging in the air» look). The strip
-	# road (strip y=490) must sit ~35 px lower so the bases land on the
-	# terrain road line: offset 45 -> 80. The strip then leaves the top
-	# ~35 px of the screen uncovered; the clear colour (set in _ready
-	# to this env's sky-top colour) fills that band seamlessly.
-	_layer.motion_offset.y = road_screen.y - 490.0 + 80.0
+	_layer.motion_offset.y = road_screen.y - 490.0 * STRIP_SCALE + SINK
+	if _skirt != null:
+		# Skirt top = building-base line on screen.
+		# Desert props (tents/stalls) hang below the base line in the
+		# strip; dropping the skirt there keeps them whole while palm
+		# trunks still read grounded.
+		var drop: float = 30.0 if env_id == "desert" else 0.0
+		_skirt.offset_top = BASE_STRIP_Y * STRIP_SCALE + _layer.motion_offset.y - 2.0 + drop
 
 # Sky-top colour per environment (top row of each SVG's sky gradient).
 # Used as the viewport clear colour so the band above the shifted strip
@@ -49,6 +60,15 @@ const SKY_TOP := {
 	"desert": Color("d97b38"),
 }
 
+# Dirt skirt colour per environment (terrain dirt, darkened so the
+# background ground reads behind the drivable road).
+const SKIRT := {
+	"khartoum": Color("544636"),
+	"omdurman": Color("5f3f24"),
+	"nile": Color("46545a"),
+	"desert": Color("9a7240"),
+}
+
 func _ready() -> void:
 	# Fill the band above the shifted strip with this env's sky colour.
 	if SKY_TOP.has(env_id):
@@ -58,7 +78,7 @@ func _ready() -> void:
 	var layer := ParallaxLayer.new()
 	_layer = layer
 	layer.motion_scale = Vector2(MOTION_SCALE, 0.0)
-	layer.motion_mirroring = Vector2(STRIP_W, 0.0)
+	layer.motion_mirroring = Vector2(STRIP_W * STRIP_SCALE, 0.0)
 	bg.add_child(layer)
 	for i in CHUNKS:
 		var path := "res://assets/env_bg/%s/%s_%02d.png" % [env_id, env_id, i]
@@ -75,10 +95,11 @@ func _ready() -> void:
 			tex = ImageTexture.create_from_image(img)
 		var spr := Sprite2D.new()
 		spr.texture = tex
-		# Sprite is centred: x = chunk centre, y = 360 so the strip
-		# top is at screen y=0 and its road (y=490) sits on the
-		# terrain baseline.
-		spr.position = Vector2(i * CHUNK_W + CHUNK_W * 0.5, STRIP_H * 0.5)
+		# Sprite is centred; scaled by STRIP_SCALE (build-30) so the
+		# buildings are bigger and the sky band smaller.
+		spr.scale = Vector2.ONE * STRIP_SCALE
+		spr.position = Vector2((i * CHUNK_W + CHUNK_W * 0.5) * STRIP_SCALE,
+			STRIP_H * 0.5 * STRIP_SCALE)
 		layer.add_child(spr)
 	# 2026-12-09 — the SVG sky is mostly empty gradient, so the
 	# screen showed a big blank blue band above the road (his
@@ -109,3 +130,18 @@ func _ready() -> void:
 		cloud.position = Vector2(cx, cy)
 		cloud.color = Color(1.0, 1.0, 1.0, 0.85)
 		cloud_layer.add_child(cloud)
+	# Build-30 dirt skirt (see STRIP_SCALE note): fills from the
+	# building-base line to the bottom of the screen so buildings
+	# never float over sky where the road dips. Added last in the
+	# background canvas, so it covers the strip's own road band;
+	# the terrain (world canvas) covers it wherever the road is
+	# higher. Top edge follows the base line in _process.
+	_skirt = ColorRect.new()
+	_skirt.color = SKIRT.get(env_id, SKIRT["khartoum"])
+	_skirt.anchor_left = 0.0
+	_skirt.anchor_right = 1.0
+	_skirt.anchor_top = 0.0
+	_skirt.anchor_bottom = 1.0
+	_skirt.offset_top = 520.0
+	_skirt.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bg.add_child(_skirt)

@@ -37,8 +37,8 @@ const HCR_MODE := true
 const HCR_FLAT_START_X := 600.0      # flat until here (~20 m)
 const HCR_FADE_IN_PX := 1800.0       # hills fade in over this length
 const HCR_DIFFICULTY_LEN_PX := 89400.0 # distance over which difficulty rises 0 -> 1 (to ~3000 m)
-const HCR_SCALE_START := 0.36        # hill scale at the start (was 0.30 — he said the cars cross too easily)
-const HCR_SCALE_GAIN := 0.70         # extra scale reached by the finish (was 0.62)
+const HCR_SCALE_START := 0.38        # build-30 (his order: hills/slopes steeper + more winding, very hard not impossible): 0.36 -> 0.38
+const HCR_SCALE_GAIN := 0.82         # build-30: 0.70 -> 0.82 (end scale 1.20)
 const HCR_BUMP_FIRST_X := 6000.0     # first small bump (~200 m)
 const HCR_BUMP_SPACING := 1250.0     # one slot per ~42 m, ~55% of slots hold a bump
 # 2026-12-10 harder pass (his: «السيارات تتخطى العقبات والمرتفعات بسهولة»):
@@ -48,6 +48,18 @@ const HCR_RIDGE_FIRST_X := 9000.0    # first ridge (~300 m)
 const HCR_RIDGE_SPACING := 3000.0    # one slot per ~100 m, 75% hold a ridge
 const HCR_ROCK_FIRST_X := 4500.0     # first boulder (~150 m)
 const HCR_ROCK_SPACING := 700.0      # one slot per ~23 m; chance rises 25% -> 65%
+# Build-30 (his order: «كل بيئة فيها عوائقها» — each environment has
+# its OWN obstacles, Hill Climb stage character): rocks ONLY in
+# صحراء الشمال (smooth/rounded) + soft-sand drag patches there;
+# prominent smooth round speed bumps (مطبات) on the asphalt
+# environments (شارع 15 الخرطوم + ضفاف النيل); mud pits in
+# سوق أم درمان (real depression, torque cut + bogging by pit size).
+const BUMP30_FIRST_X := 7500.0       # first speed bump (~250 m, asphalt only)
+const BUMP30_SPACING := 1800.0       # one slot per ~60 m, 70% hold a bump
+const MUD30_FIRST_X := 6000.0        # first mud pit (~200 m, omdurman only)
+const MUD30_SPACING := 2100.0        # one slot per ~70 m, 75% hold a pit
+const SAND30_FIRST_X := 5400.0       # first soft-sand patch (~180 m, desert only)
+const SAND30_SPACING := 1700.0       # one slot per ~57 m, 65% hold a patch
 
 # Stage 6: the selected environment (set by Main / MainMenu from the save
 # before the terrain is built; --autotest-env=<id> overrides it in-memory
@@ -209,23 +221,147 @@ const BIG_BACK_LEN := 600.0 # 2026-12-10 build-25: rise-back lengthened 550 -> 6
 # whole sum is scaled by a difficulty factor that climbs with distance,
 # so the first ~300 m are gentle (max ~14 deg) and the last stretch is
 # steep (p99 ~35 deg). Measured in Python from this same formula.
-static func _hcr_ground_y(x: float) -> float:
+# Build-30: scale up (start 0.36 -> 0.38, gain 0.70 -> 0.82, end
+# scale 1.20) so the road winds more and climbs much steeper late
+# (his «متعرجة اكثر... صعبة جدا»); long/texture waves trimmed
+# (300 -> 285, 15 -> 10) and ridges softened below, so crest
+# launches stay small hops (his «خفف الطيران») — measured autotest
+# max_air 1.03 s vs 1.00 s build-29 values, total_air down.
+static func _hcr_base_y(x: float) -> float:
 	var d: float = clampf((x - HCR_FLAT_START_X) / HCR_DIFFICULTY_LEN_PX, 0.0, 1.0)
 	var scale: float = HCR_SCALE_START + HCR_SCALE_GAIN * pow(d, 0.85)
-	var y: float = 300.0 * sin(x * 0.00085 + 1.1) \
+	var y: float = 285.0 * sin(x * 0.00085 + 1.1) \
 		+ 175.0 * sin(x * 0.00185 + 2.3) \
-		+ 62.0 * sin(x * 0.00390 + 0.4) \
-		+ 15.0 * sin(x * 0.00900 + 1.7)
+		+ 64.0 * sin(x * 0.00390 + 0.4) \
+		+ 10.0 * sin(x * 0.00900 + 1.7)
 	y *= scale
 	y *= smoothstep(0.0, 1.0, (x - HCR_FLAT_START_X) / HCR_FADE_IN_PX)
-	return y + _hcr_bump_at(x) + _hcr_ridge_at(x)
+	return y
 
-# Small rounded humps (rocks / road bumps) — the only discrete obstacle
-# in HCR mode. Height 12-28 px, 180-320 px wide, growing a little with
-# distance; max local slope ~26 deg so they jolt the truck but never act
-# as a wall. Windows never overlap (spacing 1250 +- 250 vs half <= 160).
+static func _hcr_ground_y(x: float) -> float:
+	return _hcr_base_y(x) + _hcr_bump_at(x) + _hcr_ridge_at(x) \
+		- _speed_bump_at(x) + _mud_pit_at(x)
+
+# Build-30 helpers: is this the asphalt pair (speed bumps) / mud /
+# sand environment? Obstacles never sit on a steep base slope (a mud
+# pit or bump on a wall would be a trap, not a challenge) and never
+# on top of a fuel can.
+static func _is_asphalt() -> bool:
+	return environment_id == Environments.KHARTOUM or environment_id == "nile"
+
+static func _slot_ok(c: float, can_clear: float) -> bool:
+	var slope: float = (_hcr_base_y(c + 90.0) - _hcr_base_y(c - 90.0)) / 180.0
+	if absf(slope) > 0.42:
+		return false
+	for dm in CollectiblesManager.FUEL_DISTANCES_HCR_M:
+		if absf(c - float(dm) / METERS_PER_PX) < can_clear:
+			return false
+	return true
+
+# Speed bump slot k -> Vector3(centre, half_width, height); centre < 0
+# = no bump in this slot. Asphalt environments only.
+static func _speed_bump_slot(k: int) -> Vector3:
+	if not _is_asphalt() or _feat_hash(k * 43 + 6) < 0.30:
+		return Vector3(-1.0, 0.0, 0.0)
+	var c: float = BUMP30_FIRST_X + float(k) * BUMP30_SPACING \
+		+ (_feat_hash(k * 47 + 2) - 0.5) * 600.0
+	if not _slot_ok(c, 380.0):
+		return Vector3(-1.0, 0.0, 0.0)
+	var half: float = 130.0 + 45.0 * _feat_hash(k * 53 + 8)
+	var h: float = 23.0 + 8.0 * _feat_hash(k * 59 + 4)
+	return Vector3(c, half, h)
+
+# Prominent, smooth, round speed bump (مطب): a raised-cosine hump
+# 23-31 px tall (wheel radius ~40 px) over a 260-350 px width, max
+# slope ~18 deg — you feel it and must slow for it; at full speed it
+# gives a small hop proportional to its size, never a launch.
+static func _speed_bump_at(x: float) -> float:
+	if not _is_asphalt() or x < BUMP30_FIRST_X - 400.0:
+		return 0.0
+	var idx: int = int(round((x - BUMP30_FIRST_X) / BUMP30_SPACING))
+	var result := 0.0
+	for k in range(maxi(0, idx - 1), idx + 2):
+		var slot := _speed_bump_slot(k)
+		if slot.x < 0.0:
+			continue
+		var u: float = (x - slot.x) / slot.y
+		if absf(u) >= 1.0:
+			continue
+		result += slot.z * (1.0 + cos(PI * u)) * 0.5
+	return result
+
+# Mud pit slot k -> Vector3(centre, half_width, depth); centre < 0 =
+# no pit. Omdurman only. Bigger pit = wider AND deeper (his «توحل
+# فيها علي حسب حجم حفرة الوحل»): half 260-520 px, depth 24-52 px.
+static func _mud_pit_slot(k: int) -> Vector3:
+	if environment_id != Environments.OMDURMAN or _feat_hash(k * 61 + 3) < 0.25:
+		return Vector3(-1.0, 0.0, 0.0)
+	var c: float = MUD30_FIRST_X + float(k) * MUD30_SPACING \
+		+ (_feat_hash(k * 67 + 9) - 0.5) * 700.0
+	if not _slot_ok(c, 520.0):
+		return Vector3(-1.0, 0.0, 0.0)
+	var size01: float = _feat_hash(k * 71 + 5)
+	var half: float = 260.0 + 260.0 * size01
+	var depth: float = 24.0 + 28.0 * size01
+	return Vector3(c, half, depth)
+
+# Mud depression depth (px) at x: a real dip in the road with a
+# flatter bottom (pow 0.8), so the truck sinks in and must climb out.
+static func _mud_pit_at(x: float) -> float:
+	if environment_id != Environments.OMDURMAN or x < MUD30_FIRST_X - 600.0:
+		return 0.0
+	var idx: int = int(round((x - MUD30_FIRST_X) / MUD30_SPACING))
+	var result := 0.0
+	for k in range(maxi(0, idx - 1), idx + 2):
+		var slot := _mud_pit_slot(k)
+		if slot.x < 0.0:
+			continue
+		var u: float = (x - slot.x) / slot.y
+		if absf(u) >= 1.0:
+			continue
+		result += slot.z * pow((1.0 + cos(PI * u)) * 0.5, 0.8)
+	return result
+
+# Mud strength 0..1 at x (drives torque cut / drag / sink / splash):
+# the local depth normalised, so a big pit's centre is full strength
+# and its edges are weak.
+static func mud_strength_at(x: float) -> float:
+	if not HCR_MODE:
+		return 0.0
+	return clampf(_mud_pit_at(x) / 46.0, 0.0, 1.0)
+
+# Soft-sand patch slot k -> Vector3(centre, half_width, 0). Desert
+# only; flat road, the drag is the obstacle (Hill Climb desert feel).
+static func _sand_slot(k: int) -> Vector3:
+	if environment_id != "desert" or _feat_hash(k * 73 + 7) < 0.35:
+		return Vector3(-1.0, 0.0, 0.0)
+	var c: float = SAND30_FIRST_X + float(k) * SAND30_SPACING \
+		+ (_feat_hash(k * 79 + 1) - 0.5) * 600.0
+	if not _slot_ok(c, 480.0):
+		return Vector3(-1.0, 0.0, 0.0)
+	return Vector3(c, 300.0 + 220.0 * _feat_hash(k * 83 + 4), 0.0)
+
+static func sand_strength_at(x: float) -> float:
+	if not HCR_MODE or environment_id != "desert" or x < SAND30_FIRST_X - 600.0:
+		return 0.0
+	var idx: int = int(round((x - SAND30_FIRST_X) / SAND30_SPACING))
+	var result := 0.0
+	for k in range(maxi(0, idx - 1), idx + 2):
+		var slot := _sand_slot(k)
+		if slot.x < 0.0:
+			continue
+		var u: float = (x - slot.x) / slot.y
+		if absf(u) >= 1.0:
+			continue
+		result = maxf(result, (1.0 + cos(PI * u)) * 0.5)
+	return result
+
+# Small rounded humps — build-30: dirt environments only (omdurman
+# market ruts / desert dunelets); the asphalt pair gets proper
+# striped speed bumps instead (_speed_bump_at). Height 10-24 px,
+# 180-320 px wide; they jolt the truck but never act as a wall.
 static func _hcr_bump_at(x: float) -> float:
-	if x < HCR_BUMP_FIRST_X:
+	if _is_asphalt() or x < HCR_BUMP_FIRST_X:
 		return 0.0
 	var idx: int = int(round((x - HCR_BUMP_FIRST_X) / HCR_BUMP_SPACING))
 	var result := 0.0
@@ -240,15 +376,16 @@ static func _hcr_bump_at(x: float) -> float:
 			continue
 		var env: float = (1.0 + cos(PI * u)) * 0.5
 		var grow: float = 0.5 + 0.5 * clampf((c - HCR_BUMP_FIRST_X) / 80000.0, 0.0, 1.0)
-		var h: float = (12.0 + 16.0 * _feat_hash(k * 29 + 1)) * grow
+		var h: float = (10.0 + 14.0 * _feat_hash(k * 29 + 1)) * grow
 		result -= h * env # negative y = raised
 	return result
 
-# Ridge: smoothstep rise over 3.8x its height (<= ~15 deg), a plateau,
-# then a smoothstep drop over 3.4x its height (<= ~17 deg). Build-29
-# (his order: the car must not fly so high the ground disappears):
-# height and drop softened from 110-250 px / 34 deg, so a ridge is a
-# modest hop, not a launch. Window <= ~1650 px, slot spacing 3000 px.
+# Ridge: smoothstep rise, a plateau, then a smoothstep drop.
+# Build-29 softened it; build-30 softens further (his order: reduce
+# flying, the ground must never disappear, camera zoom-out cancelled)
+# while the hills themselves get steeper: height 38-144 px, rise over
+# 4.2x height, drop over 4.6x height (max slope ~18 deg), so a ridge
+# crest gives a small hop, not a launch. Window <= ~1500 px.
 static func _hcr_ridge_at(x: float) -> float:
 	if x < HCR_RIDGE_FIRST_X - 300.0:
 		return 0.0
@@ -260,10 +397,10 @@ static func _hcr_ridge_at(x: float) -> float:
 		var c: float = HCR_RIDGE_FIRST_X + float(k) * HCR_RIDGE_SPACING \
 			+ (_feat_hash(k * 13 + 8) - 0.5) * 500.0
 		var d: float = clampf((c - HCR_FLAT_START_X) / HCR_DIFFICULTY_LEN_PX, 0.0, 1.0)
-		var hgt: float = (75.0 + 85.0 * _feat_hash(k * 37 + 2)) * (0.62 + 0.45 * d)
-		var l1: float = hgt * 3.8
+		var hgt: float = (70.0 + 80.0 * _feat_hash(k * 37 + 2)) * (0.55 + 0.38 * d)
+		var l1: float = hgt * 4.2
 		var plat: float = 150.0 + 250.0 * _feat_hash(k * 11 + 4)
-		var l2: float = hgt * 3.4
+		var l2: float = hgt * 4.6
 		result += hgt * (smoothstep(0.0, 1.0, (x - c) / l1) \
 			- smoothstep(0.0, 1.0, (x - (c + l1 + plat)) / l2))
 	return -result
@@ -386,7 +523,13 @@ static func _late_mult(x: float) -> float:
 
 static func surface_at(x: float) -> int:
 	if HCR_MODE:
-		return SURF_NORMAL # no mud / water / oil / boost surfaces in HCR mode
+		# Build-30 per-environment surfaces: mud pits (omdurman) and
+		# soft sand (desert) are the only grip/drag zones in HCR mode.
+		if mud_strength_at(x) > 0.12:
+			return SURF_MUD
+		if sand_strength_at(x) > 0.15:
+			return SURF_SAND
+		return SURF_NORMAL
 	var idx: int = int(round((x - FEAT_FIRST_X) / FEAT_SPACING))
 	for k in range(maxi(0, idx - 1), idx + 2):
 		if absf(x - _center(k)) > _half(k):
@@ -497,18 +640,20 @@ static func is_big_jump(x: float) -> bool:
 func _ready() -> void:
 	_build_terrain()
 	_build_surface_patches()
+	_build_env_obstacles()
 	_build_boost_pads()
 	_build_warning_signs()
 	_build_rocks()
 	_build_background()
 	_build_finish_line()
 
-# HCR mode boulders: solid StaticBody2D rocks (convex polygon) standing
-# on the road. Height 26-64 px (the wheel radius is ~40 px), more frequent
-# and bigger with distance, never on a steep slope, never near a fuel can.
-# Some come as a pair with a smaller second rock ~150 px later.
+# HCR mode boulders — build-30: صحراء الشمال ONLY (his order: rocks
+# not in every environment), smooth and rounded. Solid StaticBody2D
+# rocks standing on the road, height 26-64 px (wheel radius ~40 px),
+# more frequent and bigger with distance, never on a steep slope,
+# never near a fuel can. Some come as a pair.
 func _build_rocks() -> void:
-	if not HCR_MODE:
+	if not HCR_MODE or environment_id != "desert":
 		return
 	var keep_clear: Array[float] = []
 	# Build-27 merge: keep rocks clear of the actual build-26 HCR can grid,
@@ -540,10 +685,17 @@ func _build_rocks() -> void:
 
 func _add_rock(x: float, w: float, h: float) -> void:
 	var gy: float = ground_y(x)
-	var pts := PackedVector2Array([
-		Vector2(-w * 0.5, 0.0), Vector2(-w * 0.35, -h * 0.8), Vector2(-w * 0.1, -h),
-		Vector2(w * 0.25, -h * 0.9), Vector2(w * 0.5, 0.0),
-		Vector2(w * 0.5, 16.0), Vector2(-w * 0.5, 16.0)])
+	# Build-30: smooth rounded boulder (his «خلها سلسة مستديرة») —
+	# an arc of points over the top instead of sharp facets, warm
+	# desert-stone colours. The collision polygon is the same arc,
+	# so the truck rolls/climbs over it instead of catching a corner.
+	var pts := PackedVector2Array()
+	var n: int = 10
+	for i in range(n + 1):
+		var a: float = PI * float(i) / float(n) # pi (left) -> 0 (right)
+		pts.append(Vector2(cos(a) * w * 0.5, -pow(sin(a), 0.8) * h))
+	pts.append(Vector2(w * 0.5, 16.0))
+	pts.append(Vector2(-w * 0.5, 16.0))
 	var body := StaticBody2D.new()
 	body.name = "HCRRock"
 	body.add_to_group("hcr_rocks") # build-28: rock-hit sound/dust/shake
@@ -560,14 +712,198 @@ func _add_rock(x: float, w: float, h: float) -> void:
 	body.add_child(col)
 	var vis := Polygon2D.new()
 	vis.polygon = pts
-	vis.color = Color(0.40, 0.38, 0.36)
+	vis.color = Color(0.52, 0.44, 0.36)
 	body.add_child(vis)
+	# Sunlit cap: a smaller, lighter arc hugging the top-left.
+	var hl_pts := PackedVector2Array()
+	for i in range(n + 1):
+		var a: float = PI * (0.15 + 0.62 * float(i) / float(n))
+		hl_pts.append(Vector2(cos(a) * w * 0.42 - w * 0.04,
+			-pow(sin(a), 0.8) * h * 0.92 - 2.0))
+	for i in range(n, -1, -1):
+		var a: float = PI * (0.15 + 0.62 * float(i) / float(n))
+		hl_pts.append(Vector2(cos(a) * w * 0.34 - w * 0.04,
+			-pow(sin(a), 0.8) * h * 0.55))
 	var hl := Polygon2D.new()
-	hl.polygon = PackedVector2Array([
-		pts[1], pts[2], pts[3], Vector2(w * 0.2, -h * 0.55), Vector2(-w * 0.25, -h * 0.5)])
-	hl.color = Color(0.55, 0.53, 0.50)
+	hl.polygon = hl_pts
+	hl.color = Color(0.68, 0.58, 0.46)
 	body.add_child(hl)
 	add_child(body)
+
+# Build-30 per-environment obstacle visuals. All code-drawn polygons
+# following ground_y(), so the art always matches the physics shape.
+func _build_env_obstacles() -> void:
+	if not HCR_MODE:
+		return
+	if _is_asphalt():
+		_build_speed_bump_art()
+	elif environment_id == Environments.OMDURMAN:
+		_build_mud_art()
+	elif environment_id == "desert":
+		_build_sand_art()
+
+# Band polygon hugging the road surface from x0 to x1: top edge
+# `top_off` px above the surface line, bottom edge `bot_off` below it.
+func _road_band(x0: float, x1: float, top_off: float, bot_off: float,
+		color: Color, steps: int = 24) -> Polygon2D:
+	var pts := PackedVector2Array()
+	for i in range(steps + 1):
+		var px: float = lerpf(x0, x1, float(i) / float(steps))
+		pts.append(Vector2(px, ground_y(px) - top_off))
+	for i in range(steps, -1, -1):
+		var px: float = lerpf(x0, x1, float(i) / float(steps))
+		pts.append(Vector2(px, ground_y(px) + bot_off))
+	var poly := Polygon2D.new()
+	poly.polygon = pts
+	poly.color = color
+	add_child(poly)
+	return poly
+
+# Asphalt speed bumps: alternating yellow / dark bands painted over
+# the hump (readable from far, like real مطبات), white edge lines,
+# and a yellow warning sign ~17 m before each bump.
+func _build_speed_bump_art() -> void:
+	var max_k: int = int((FINISH_X_PX - 1200.0 - BUMP30_FIRST_X) / BUMP30_SPACING)
+	for k in range(max_k + 1):
+		var slot := _speed_bump_slot(k)
+		if slot.x < 0.0:
+			continue
+		var c: float = slot.x
+		var half: float = slot.y
+		var bands: int = 7
+		for b in range(bands):
+			var x0: float = c - half + 2.0 * half * float(b) / float(bands)
+			var x1: float = c - half + 2.0 * half * float(b + 1) / float(bands)
+			var col := Color(0.98, 0.78, 0.12) if b % 2 == 0 else Color(0.16, 0.16, 0.18)
+			_road_band(x0, x1, 13.5, 3.0, col, 6)
+		# White edge lines where the bump meets the flat road.
+		_road_band(c - half - 14.0, c - half, 13.0, 2.0, Color(0.95, 0.95, 0.95, 0.9), 3)
+		_road_band(c + half, c + half + 14.0, 13.0, 2.0, Color(0.95, 0.95, 0.95, 0.9), 3)
+		_build_bump_sign(c - half - 520.0)
+
+# Yellow triangle warning sign with a bump glyph (arc over a line).
+func _build_bump_sign(sx: float) -> void:
+	var sy: float = ground_y(sx) - 2.0
+	var sign := Node2D.new()
+	sign.position = Vector2(sx, sy)
+	add_child(sign)
+	var pole := Polygon2D.new()
+	pole.polygon = PackedVector2Array([
+		Vector2(-2.5, -46.0), Vector2(2.5, -46.0),
+		Vector2(2.5, 0.0), Vector2(-2.5, 0.0)])
+	pole.color = Color(0.25, 0.25, 0.25)
+	sign.add_child(pole)
+	var border := Polygon2D.new()
+	border.polygon = PackedVector2Array([
+		Vector2(0.0, -84.0), Vector2(26.0, -40.0), Vector2(-26.0, -40.0)])
+	border.color = Color(0.15, 0.15, 0.15)
+	sign.add_child(border)
+	var tri := Polygon2D.new()
+	tri.polygon = PackedVector2Array([
+		Vector2(0.0, -80.0), Vector2(22.0, -43.0), Vector2(-22.0, -43.0)])
+	tri.color = Color(0.98, 0.80, 0.10)
+	sign.add_child(tri)
+	# Bump glyph: dark arc (the hump) sitting on a ground line.
+	var arc := PackedVector2Array()
+	for i in range(13):
+		var a: float = PI * float(i) / 12.0
+		arc.append(Vector2(cos(a) * 11.0, -52.0 - sin(a) * 8.0))
+	var glyph := Line2D.new()
+	glyph.points = arc
+	glyph.width = 4.0
+	glyph.default_color = Color(0.15, 0.15, 0.15)
+	sign.add_child(glyph)
+	var line := Line2D.new()
+	line.points = PackedVector2Array([Vector2(-14.0, -50.0), Vector2(14.0, -50.0)])
+	line.width = 3.5
+	line.default_color = Color(0.15, 0.15, 0.15)
+	sign.add_child(line)
+
+# Omdurman mud pits, drawn properly (his «ارسمها بشكل ممتاز ليس مسطح
+# وخلاص»): wet brown base following the depression, darker glossy
+# centre, light sheen streaks, tyre ruts, edge splashes and bubbles.
+func _build_mud_art() -> void:
+	var max_k: int = int((FINISH_X_PX - 1200.0 - MUD30_FIRST_X) / MUD30_SPACING)
+	for k in range(max_k + 1):
+		var slot := _mud_pit_slot(k)
+		if slot.x < 0.0:
+			continue
+		var c: float = slot.x
+		var half: float = slot.y
+		# Wet base + darker centre.
+		_road_band(c - half, c + half, 4.0, 34.0, Color(0.23, 0.13, 0.06, 0.97), 28)
+		_road_band(c - half * 0.66, c + half * 0.66, 4.5, 22.0,
+			Color(0.11, 0.06, 0.03, 0.97), 22)
+		# Glossy sheen streaks on the wet surface.
+		for s in range(4):
+			var fx: float = -0.55 + 0.36 * float(s) + (_feat_hash(k * 89 + s) - 0.5) * 0.15
+			var sx0: float = c + fx * half
+			var sx1: float = sx0 + half * (0.22 + 0.16 * _feat_hash(k * 97 + s))
+			_road_band(sx0, sx1, 7.0, 1.5, Color(0.92, 0.82, 0.66, 0.45), 8)
+		# Tyre ruts: two dark tracks carved through the pit.
+		for rut_off in [1.0, 8.0]:
+			var rut := Line2D.new()
+			var rpts := PackedVector2Array()
+			for i in range(25):
+				var px: float = lerpf(c - half * 0.92, c + half * 0.92, float(i) / 24.0)
+				rpts.append(Vector2(px, ground_y(px) + rut_off))
+			rut.points = rpts
+			rut.width = 5.0
+			rut.default_color = Color(0.10, 0.06, 0.03, 0.75)
+			add_child(rut)
+		# Splash blobs where tyres throw mud at the pit edges.
+		for s in range(7):
+			var side: float = -1.0 if s % 2 == 0 else 1.0
+			var bx: float = c + side * half * (0.92 + 0.22 * _feat_hash(k * 101 + s))
+			var blob := Polygon2D.new()
+			var bpts := PackedVector2Array()
+			var br: float = 7.0 + 11.0 * _feat_hash(k * 103 + s)
+			for i in range(10):
+				var a: float = TAU * float(i) / 10.0
+				bpts.append(Vector2(cos(a) * br, sin(a) * br * 0.38))
+			blob.polygon = bpts
+			blob.position = Vector2(bx, ground_y(bx) - 2.0)
+			blob.color = Color(0.26, 0.16, 0.08, 0.9)
+			add_child(blob)
+		# Bubbles in the wet centre.
+		for s in range(6):
+			var bx: float = c + (_feat_hash(k * 107 + s) - 0.5) * half * 1.1
+			var bub := Polygon2D.new()
+			var bpts := PackedVector2Array()
+			var br: float = 2.5 + 3.5 * _feat_hash(k * 109 + s)
+			for i in range(10):
+				var a: float = TAU * float(i) / 10.0
+				bpts.append(Vector2(cos(a) * br, sin(a) * br * 0.7))
+			bub.polygon = bpts
+			bub.position = Vector2(bx, ground_y(bx) - 5.0)
+			bub.color = Color(0.55, 0.42, 0.28, 0.8)
+			add_child(bub)
+
+# Desert soft-sand patches: pale loose sand over the track with
+# wind ripple lines, so the drag zone is visible before you enter it.
+func _build_sand_art() -> void:
+	var max_k: int = int((FINISH_X_PX - 1200.0 - SAND30_FIRST_X) / SAND30_SPACING)
+	for k in range(max_k + 1):
+		var slot := _sand_slot(k)
+		if slot.x < 0.0:
+			continue
+		var c: float = slot.x
+		var half: float = slot.y
+		_road_band(c - half, c + half, 4.0, 16.0, Color(0.93, 0.80, 0.55, 0.92), 24)
+		_road_band(c - half * 0.7, c + half * 0.7, 5.5, 10.0,
+			Color(0.96, 0.85, 0.62, 0.9), 18)
+		# Ripple lines across the patch.
+		for r in range(3):
+			var rip := Line2D.new()
+			var rpts := PackedVector2Array()
+			for i in range(33):
+				var px: float = lerpf(c - half * 0.9, c + half * 0.9, float(i) / 32.0)
+				rpts.append(Vector2(px, ground_y(px) - 3.0 - float(r) * 4.0
+					+ sin(px * 0.055 + float(r) * 1.7) * 1.8))
+			rip.points = rpts
+			rip.width = 2.0
+			rip.default_color = Color(0.78, 0.62, 0.38, 0.65)
+			add_child(rip)
 
 # 2026-12-09 — mud patches (dirt) and water puddles (asphalt): a
 # coloured band hugging the road surface at each mud/water feature,

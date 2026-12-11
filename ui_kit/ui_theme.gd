@@ -154,9 +154,13 @@ static func vehicle_display(vehicle_id: String, width: float) -> Control:
 	body.layout_direction = Control.LAYOUT_DIRECTION_LTR
 	body.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	body.size = Vector2(width, body_h)
-	body.z_index = 2 # build-28: fenders over tyre tops, as in gameplay
-	body.z_index = 2 # build-28: fenders over tyre tops, as in gameplay
-	root.add_child(body)
+	# Build-30 fix (his screenshot: the selected car drawn huge and
+	# wheel-less over the environment cards): the body used
+	# z_index = 2, which lifts it above EVERY z=0 sibling in the
+	# canvas — including the environment picker opened over the
+	# menu — while the wheels (z=0) stayed covered. Fenders over
+	# tyre tops is now done by tree order instead: wheels are
+	# added first, the body last, all at z=0.
 	# The wheels hang below the body (Hilux ~33 px, lorry ~44 px at full
 	# size), so the display's true height includes them; otherwise
 	# containers centre the body only and the wheels overlap whatever
@@ -175,6 +179,7 @@ static func vehicle_display(vehicle_id: String, width: float) -> Control:
 		w.position = pair[1] * cfg.BODY_SCALE * s - sz / 2.0
 		root.add_child(w)
 		bottom = maxf(bottom, w.position.y + sz.y)
+	root.add_child(body) # last: fenders over tyre tops (build-30, no z_index)
 	root.custom_minimum_size = Vector2(width, bottom)
 	return root
 

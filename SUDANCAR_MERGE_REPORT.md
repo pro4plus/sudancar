@@ -1058,3 +1058,81 @@ further apart. This supersedes the build-23 flip cancellation.
   vehicles/hyundai/sprites/hyundai_body.png,
   vehicles/lorry/sprites/lorry_body.png,
   vehicles/rosa/sprites/rosa_body.png.
+
+## Build-30 — per-environment obstacles, env-screen car bug, grounded buildings (2026-12-11)
+
+His build-29 phone verdict (env-screen screenshot): selected car drawn
+huge/wheel-less over the environment cards; floating-buildings empty
+space back; reduce flying, ground must never disappear, CANCEL the
+camera zoom-out; hills/slopes steeper + more winding, very hard not
+impossible; increase fuel consumption; each environment its own
+obstacles (rocks ONLY in صحراء الشمال smooth/rounded, asphalt envs
+prominent smooth round speed bumps, سوق أم درمان mud pits excellently
+drawn not flat, torque reduced + bogging by pit size); research +
+add new features. Design principle applied (Hill Climb Racing):
+each stage has its own terrain/obstacle/physics character.
+
+- Env-screen car bug FIXED: `MUI.vehicle_display` set body
+  `z_index = 2`, lifting the menu car above the environment picker
+  (wheels z=0 stayed covered, hence wheel-less). Fenders-over-tyres
+  is now child order (wheels first, body last), all z=0. Verified by
+  `--screenshot-env`: no car over the cards.
+- Buildings grounded: SVG strip scaled 1.12x (bigger buildings, less
+  empty sky) + a dirt skirt fills from the building-base line to the
+  screen bottom, so where the hilly road dips below the flat strip
+  the gap reads as background ground, never sky under floating
+  buildings; terrain dirt covers the skirt where the road is higher.
+  Desert skirt dropped 30 px so strip props (tents/stalls) stay whole.
+- Flying reduced, camera zoom-out CANCELLED: dynamic zoom removed
+  entirely (zoom = player's saved level always); only a capped
+  downward frame shift (max 130 px) while unusually high keeps the
+  landing ground in frame. Ridges softened further (height 38-144 px,
+  drop over 4.6x height, max slope ~18 deg).
+- Hills steeper + more winding: HCR_SCALE_START 0.36 -> 0.38,
+  HCR_SCALE_GAIN 0.70 -> 0.82 (end scale 1.20 vs 1.06); long/texture
+  waves trimmed (300 -> 285, 15 -> 10) so crest launches stay small
+  hops. Slope percentiles (base profile): 0-500 m p90 20 deg,
+  500-1500 m p90 27 deg, 1500-3000 m p90 34 deg / p99 ~43 deg.
+- Fuel consumption up ~+17% (his order; can grid unchanged, NO
+  fuel/finish test — he tests fuel on his phone): BASE 1.38 -> 1.60,
+  GAS_BASE 1.62 -> 1.90, GAS_SPEED 3.65 -> 4.30, CLIMB 0.98 -> 1.15.
+  Autotest fuel at 8 s: 58-60% (build-29: 64%).
+- Per-environment obstacles (HCR mode):
+  - صحراء الشمال ONLY: smooth rounded boulders (arc polygon, warm
+    stone colours; rock-hit sound/dust/shake kept) + soft-sand
+    patches (pale rippled bands; drag/slow by patch strength).
+    Rocks removed from khartoum/omdurman/nile.
+  - شارع 15 الخرطوم + ضفاف النيل (asphalt): prominent smooth round
+    speed bumps (مطبات) — raised-cosine humps 23-31 px tall over
+    260-350 px, yellow/dark striped paint, white edge lines, yellow
+    warning sign with bump glyph ~17 m before each. Generic HCR
+    bumps removed on asphalt (kept, smaller, on dirt envs).
+  - سوق أم درمان: mud pits — real depression in ground_y (half
+    260-520 px, depth 24-52 px, bigger = wider + deeper), drawn
+    layered (wet base, darker glossy centre, sheen streaks, tyre
+    ruts, edge splashes, bubbles), not flat. Physics scales with
+    pit size via mud_strength: engine torque cut to 0.52x at full
+    strength, heavy drag, speed cap 0.32x, tyre friction to 0.45x
+    (wheels spin), wheels sink; reverse cut less (0.72x) so rocking
+    gas/brake escapes. Mud spray particles + brown tyre coating
+    that wears off after the pit.
+  - Obstacles never on steep base slopes (>0.42) or on fuel cans.
+- Kept: wheelie bonus, rock sound (desert), impact dust, camera
+  shake, exhaust, engine rev per press, very light flip
+  (HCR_AIR_SPIN 1.1), lean, droop clamp, wheels in arches, can grid,
+  menu/UI (except the bug), Arabic PNGs, version 1.6/code 6.
+- Validation (autotest 8 s, Hilux 81, full gas): khartoum 228.6 m /
+  45 coins / fuel 58%, max_air 0.97 s, max_air_rot 22 deg, flips=0;
+  omdurman 213.4 m / 39 / 60%, max_air 0.96 s, rot 22 deg, flips=0;
+  nile 229.2 m / 45 / 58%, max_air 0.96 s, rot 21 deg, flips=0;
+  desert 222.3 m / 43 / 58%, max_air 0.98 s, rot 22 deg, flips=0.
+  Drive-to 700 m reached in ALL four environments (bumps, mud pits,
+  rocks/sand all passable, no trap); rock-hit fired in desert
+  (215 m, 639 m, 665 m, 702 m). Screenshots: env screen (no car),
+  khartoum buildings grounded, striped speed bump crossing,
+  truck bogging in mud pit with coated wheels, desert rock/sand.
+  No script errors. No fuel/finish test, by his standing instruction.
+- Text files changed: ui_kit/ui_theme.gd,
+  scripts/terrain_generator.gd, scripts/vehicle_controller.gd,
+  scripts/dust_effects.gd, scripts/main.gd, environments/svg_bg.gd,
+  SUDANCAR_MERGE_REPORT.md. Binary files changed: NONE.

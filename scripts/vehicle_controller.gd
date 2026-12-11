@@ -122,11 +122,16 @@ var _pivots := {}
 var _air_input := 0.0
 var _air_time := 0.0 # SOLVE: continuous both-wheels-off time (s) — flip boost gate
 var _air_rot_acc := 0.0 # SOLVE: unwrapped chassis rotation (rad) in this flight — flip governor
+var mud_strength := 0.0 # build-30: 0..1 in an omdurman mud pit (main reads it for splash)
+var _mud_coat := 0.0 # build-30: brown coating on the tyres, decays after the pit
+var _coat_sprites: Array[Sprite2D] = []
+var _friction_base := 1.1 # build-30: tyre friction before mud scaling
 
 func apply_upgrades(engine_level: int, tires_level: int) -> void:
 	engine_torque = Upgrades.engine_torque_for(cfg.ENGINE_TORQUE, engine_level)
 	max_speed_px = Upgrades.engine_max_speed_for(cfg.MAX_SPEED_PX, engine_level)
 	var friction: float = Upgrades.tire_friction_for(cfg.WHEEL_FRICTION, tires_level) * T_FRICTION
+	_friction_base = friction
 	for mat in _wheel_mats:
 		mat.friction = friction
 	print("[UPGRADES] vehicle=%s engine_lv=%d torque=%.0f max_speed=%.0f tires_lv=%d friction=%.2f" % [
@@ -186,9 +191,8 @@ func _build() -> void:
 	body_sprite.scale = Vector2.ONE * cfg.BODY_SCALE
 	# Build-28 art: body/fenders draw OVER the wheels so tyre tops stay
 	# tucked inside the arches (shallow van/bus/lorry arches included).
-	body_sprite.z_index = 2
-	# Build-28 art: body/fenders draw OVER the wheels so tyre tops stay
-	# tucked inside the arches (shallow van/bus/lorry arches included).
+	# Gameplay only — the UI vehicle_display must NOT use z_index
+	# (build-30 env-screen bug); it orders children instead.
 	body_sprite.z_index = 2
 	chassis.add_child(body_sprite)
 
@@ -206,6 +210,31 @@ func _build() -> void:
 		w.add_collision_exception_with(chassis)
 	rear_wheel.add_collision_exception_with(front_wheel)
 	front_wheel.add_collision_exception_with(rear_wheel)
+	# Build-30: mud coating discs over the tyres (alpha driven by
+	# _mud_coat in _physics_process; invisible outside mud pits).
+	for w in [rear_wheel, front_wheel]:
+		var coat := Sprite2D.new()
+		coat.name = "MudCoat"
+		coat.texture = _make_coat_texture()
+		coat.scale = Vector2.ONE * (_wheel_r_px * 2.0 / 48.0)
+		coat.z_index = 3 # over the tyre (and the fender lip it overlaps)
+		coat.modulate = Color(1, 1, 1, 0)
+		w.add_child(coat)
+		_coat_sprites.append(coat)
+
+# Blotchy brown disc texture for the mud coating (code-drawn, 48x48).
+func _make_coat_texture() -> Texture2D:
+	var img := Image.create(48, 48, false, Image.FORMAT_RGBA8)
+	for y in 48:
+		for x in 48:
+			var d: float = Vector2(x - 23.5, y - 23.5).length() / 24.0
+			if d >= 1.0:
+				continue
+			var blotch: float = 0.72 + 0.28 * sin(float(x) * 0.55 + float(y) * 0.83) \
+				* sin(float(x) * 0.21 - float(y) * 0.47)
+			var a: float = clampf((1.0 - d * d) * blotch, 0.0, 1.0)
+			img.set_pixel(x, y, Color(0.30, 0.19, 0.09, a))
+	return ImageTexture.create_from_image(img)
 
 func _add_rect_col(parent: RigidBody2D, col_name: String, size: Vector2, pos: Vector2) -> void:
 	var c := CollisionShape2D.new()
@@ -234,6 +263,7 @@ func _make_wheel(wheel_name: String, tex_path: String, pivot: Vector2) -> RigidB
 	wheel.position = pivot
 	var mat := PhysicsMaterial.new()
 	mat.friction = cfg.WHEEL_FRICTION * T_FRICTION
+	_friction_base = mat.friction
 	mat.bounce = 0.0
 	wheel.physics_material_override = mat
 	_wheel_mats.append(mat)
@@ -455,13 +485,31 @@ func _physics_process(dt: float) -> void:
 		# they are far more frequent (spacing 650 vs 780, more
 		# mud/water slots) and the hills/fuel are harder.
 		TerrainGenerator.SURF_MUD:
-			limit *= 0.50
-			resistance = 1.5
-			if want_gas: tr *= 0.90
+			# Build-30 omdurman mud pits (his «قلل عزم السيارة وخلها
+			# توحل فيها علي حسب حجم حفرة الوحل»): everything scales
+			# with pit size/depth via mud_strength — engine torque
+			# cut, heavy drag, low speed cap, tyres lose grip and
+			# spin, wheels sink. Reverse is cut less, so rocking
+			# gas/brake is the way out of a big pit.
+			mud_strength = TerrainGenerator.mud_strength_at(chassis.global_position.x)
+			limit *= lerpf(0.75, 0.32, mud_strength)
+			resistance = lerpf(1.2, 3.0, mud_strength)
+			if want_gas: tr *= lerpf(0.92, 0.52, mud_strength)
+			if reverse: tr *= lerpf(0.95, 0.72, mud_strength)
+			if not airborne:
+				var sink: float = mud_strength \
+					* clampf(1.0 - speed / 280.0, 0.25, 1.0)
+				for w in [rear_wheel, front_wheel]:
+					w.apply_central_impulse(
+						Vector2(0.0, 220.0 * sink * w.mass * dt))
 		TerrainGenerator.SURF_SAND:
-			limit *= 0.58
-			resistance = 1.3
-			if want_gas: tr *= 0.90
+			# Build-30 desert soft sand: stronger drag than the old
+			# generic sand so patches between the rocks really slow
+			# the truck (Hill Climb desert character).
+			var ss: float = TerrainGenerator.sand_strength_at(chassis.global_position.x)
+			limit *= lerpf(0.72, 0.48, ss)
+			resistance = lerpf(1.1, 2.0, ss)
+			if want_gas: tr *= lerpf(0.94, 0.82, ss)
 		TerrainGenerator.SURF_WATER:
 			limit *= 0.65
 			resistance = 1.6
@@ -484,6 +532,20 @@ func _physics_process(dt: float) -> void:
 			# frame while the truck is on the pad). Applied below.
 			if not airborne:
 				_boost_t = 1.5
+	# Build-30: mud grip loss + tyre coating. Friction scales down in
+	# the pit (wheels spin and throw mud instead of gripping); the
+	# brown coating builds up in the pit and wears off slowly after.
+	if surface != TerrainGenerator.SURF_MUD:
+		mud_strength = 0.0
+	var fric_mult: float = lerpf(1.0, 0.45, mud_strength)
+	for mat in _wheel_mats:
+		mat.friction = _friction_base * fric_mult
+	if mud_strength > _mud_coat:
+		_mud_coat = move_toward(_mud_coat, mud_strength, 2.5 * dt)
+	else:
+		_mud_coat = move_toward(_mud_coat, mud_strength, 0.06 * dt)
+	for coat in _coat_sprites:
+		coat.modulate.a = 0.78 * _mud_coat
 	if resistance > 0.0 and speed > limit:
 		var excess: float = speed - limit
 		var dv: float = minf(excess, excess * resistance * dt)

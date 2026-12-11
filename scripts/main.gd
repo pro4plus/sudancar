@@ -21,10 +21,10 @@ func _spawn_pos() -> Vector2:
 # + 0.4/s climbing. Full gas on the flat: 2.2/s -> ~45 s -> ~540 m.
 # First fuel can is at 300 m, then every 450 m — reachable before empty.
 # Stage 4: tank capacity grows with the fuel upgrade (+25/level, max 225).
-const FUEL_DRAIN_BASE := 1.38 # 2026-12-10 build-26 (HCR mode): consumption raised again by his order («زود صرفية الوقود»). HCR hills burn more per metre late (steep climbs), so the increase is concentrated in the speed/climb terms; input-dependence kept — careful driving still stretches the tank.
-const FUEL_DRAIN_GAS_BASE := 1.62 # gas term at standstill (1.6 -> 1.62).
-const FUEL_DRAIN_GAS_SPEED := 3.65 # extra gas term at top speed (3.4 -> 3.65, x speed_frac^2): flooring it is much thirstier.
-const FUEL_DRAIN_CLIMB := 0.98 # climb term 0.95 -> 0.98, matching the steep late HCR hills.
+const FUEL_DRAIN_BASE := 1.60 # 2026-12-11 build-30: consumption raised again by his order («زود صرفية الوقود»), ~+17% across all terms over build-26. Input-dependence kept — careful driving still stretches the tank; he tests fuel on his phone himself.
+const FUEL_DRAIN_GAS_BASE := 1.90 # gas term at standstill (1.62 -> 1.90).
+const FUEL_DRAIN_GAS_SPEED := 4.30 # extra gas term at top speed (3.65 -> 4.30, x speed_frac^2): flooring it is much thirstier.
+const FUEL_DRAIN_CLIMB := 1.15 # climb term 0.98 -> 1.15, matching the steeper build-30 hills.
 # FIXES2 — finish line: 3000 m (TerrainGenerator.FINISH_X_PX = 90000 px).
 # The road is ~3020 m long; the last fuel can is at 2550 m and a full
 # tank covers ~540 m, so the finish is reachable on one tank from it.
@@ -42,7 +42,6 @@ var audio: AudioManager
 var dust: DustEffects
 # Stage 7: camera shake trauma (0..1), landing tracking, low-fuel blips.
 var _shake := 0.0
-var _dynamic_zoom_factor := 1.0 # build-29: <1 while high in the air so the ground stays in frame
 var _was_airborne := false
 var _air_vy := 0.0
 var _lowfuel_timer := 0.0
@@ -328,7 +327,7 @@ func _ready() -> void:
 	audio.set_engine_vehicle(vehicle_id)
 	dust = DustEffects.new()
 	add_child(dust)
-	dust.setup(env_id == Environments.OMDURMAN)
+	dust.setup(env_id == Environments.OMDURMAN or env_id == "desert")
 	camera = Camera2D.new()
 	# SOLVE (2026-12-07): the base zoom is the player's saved choice
 	# (HUD +/− buttons, wheel, keys, pinch; persisted in save.cfg —
@@ -578,23 +577,19 @@ func _physics_process(delta: float) -> void:
 		return
 	_check_rock_hits(delta)
 	var look: float = clampf(vehicle.chassis.linear_velocity.x * 0.25, -150.0, 320.0)
-	# Build-29 (his order: the car must not fly so high the ground
-	# disappears): as the chassis rises above the road, smoothly pull
-	# the camera back and frame part-way down toward the ground, so
-	# car + landing road stay visible together. Near the ground the
-	# factor returns to 1.0 and the player's saved zoom is untouched.
+	# Build-30 (his order: «خفف الطيران لا تخلي السيارة تختفي الارض
+	# والغي ابعاد الكاميرا»): the build-29 camera pull-back/zoom-out
+	# is CANCELLED — zoom stays at the player's saved level, always.
+	# Launches are smaller now (softer ridges); the only framing help
+	# left is a capped downward shift while the truck is unusually
+	# high, so the landing ground never leaves the frame.
 	var ground_below: float = maxf(
 		TerrainGenerator.ground_y(vehicle.chassis.global_position.x),
 		TerrainGenerator.ground_y(vehicle.chassis.global_position.x + 260.0))
 	var height_above_ground: float = ground_below - vehicle.chassis.global_position.y
-	var air_frac: float = smoothstep(150.0, 540.0, height_above_ground)
-	var want_zoom_factor: float = lerpf(1.0, 0.58, air_frac)
-	var zoom_rate: float = 5.0 if want_zoom_factor < _dynamic_zoom_factor else 2.5
-	_dynamic_zoom_factor = lerpf(_dynamic_zoom_factor, want_zoom_factor,
-		1.0 - exp(-zoom_rate * delta))
-	camera.zoom = Vector2.ONE * _zoom_level * _dynamic_zoom_factor
+	var frame_down: float = clampf((height_above_ground - 170.0) * 0.45, 0.0, 130.0)
 	var target: Vector2 = vehicle.chassis.global_position + Vector2(
-		look + 120.0, -70.0 + minf(270.0, maxf(0.0, height_above_ground - 150.0) * 0.42))
+		look + 120.0, -70.0 + frame_down)
 	camera.global_position = camera.global_position.lerp(
 		target, 1.0 - exp(-6.0 * delta))
 
@@ -740,6 +735,15 @@ func _process(delta: float) -> void:
 			vehicle.cfg.pivot_local(vehicle.cfg.REAR_PIVOT_PX).y - 8.0)
 		dust.update_exhaust(vehicle.chassis.global_transform * exhaust_local,
 			vehicle.chassis.rotation, want_gas and fuel > 0.0, speed_frac)
+		# Build-30: mud spray off the drive wheel while bogging in an
+		# omdurman pit — stronger the deeper the mud and the faster
+		# the wheel spins relative to the truck's progress.
+		var mud_spin: float = clampf(
+			absf(vehicle.rear_wheel.angular_velocity) / 22.0, 0.0, 1.0)
+		dust.update_mud(
+			vehicle.rear_wheel.global_position + Vector2(0, vehicle.cfg.WHEEL_RADIUS * 0.7),
+			vehicle.mud_strength * mud_spin
+				if vehicle.rear_wheel.get_contact_count() > 0 else 0.0)
 		# Stage 7: soft low-fuel blip every ~2.5 s while under a quarter tank.
 		if fuel / fuel_max < 0.25:
 			_lowfuel_timer -= delta
@@ -954,7 +958,6 @@ func restart_run() -> void:
 	hud.set_flip_visible(false)
 	hud.update_hud(0.0, 0.0, 0, 1.0, 0.22, FINISH_DISTANCE_M)
 	camera.global_position = Vector2(180, -145)
-	_dynamic_zoom_factor = 1.0
 	camera.zoom = Vector2.ONE * _zoom_level
 	camera.reset_physics_interpolation()
 	if paused:
@@ -1610,7 +1613,7 @@ var _zoom_level := 1.0
 func set_camera_zoom(z: float) -> void:
 	_zoom_level = clampf(z, ZOOM_MIN, ZOOM_MAX)
 	if camera != null:
-		camera.zoom = Vector2.ONE * _zoom_level * _dynamic_zoom_factor
+		camera.zoom = Vector2.ONE * _zoom_level
 	# SOLVE: persist the choice at once so it survives a restart (and
 	# a phone reboot) — merged from the redesign.
 	if save != null:

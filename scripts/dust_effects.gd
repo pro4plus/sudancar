@@ -15,6 +15,7 @@ var _front: CPUParticles2D
 var _burst: CPUParticles2D
 var _impact: CPUParticles2D # build-28 rock-hit dust/sparks
 var _exhaust: CPUParticles2D # build-28 exhaust puffs while gassing
+var _mud: CPUParticles2D # build-30 mud spray from spinning wheels
 var _dirt_mult := 1.0
 var _rear_level := -1 # quantized emission level, so `amount` is only
 	# reassigned when the level actually changes
@@ -46,11 +47,24 @@ func _ready() -> void:
 	_exhaust.gravity = Vector2(0, -35)
 	_exhaust.scale_amount_min = 0.45
 	_exhaust.scale_amount_max = 1.15
+	# Build-30 mud spray: heavy brown droplets flung back/up off the
+	# spinning drive wheel, falling under gravity (not drifting dust).
+	_mud = _make_emitter(tex, 22, 0.55, Vector2(-1, -0.85), 38.0)
+	_mud.emitting = false
+	_mud.color = Color(0.30, 0.19, 0.09, 0.95)
+	_mud.initial_velocity_min = 130.0
+	_mud.initial_velocity_max = 340.0
+	_mud.gravity = Vector2(0, 720)
+	_mud.damping_min = 0.0
+	_mud.damping_max = 20.0
+	_mud.scale_amount_min = 0.22
+	_mud.scale_amount_max = 0.55
 	add_child(_rear)
 	add_child(_front)
 	add_child(_burst)
 	add_child(_impact)
 	add_child(_exhaust)
+	add_child(_mud)
 
 
 func setup(dirt: bool) -> void:
@@ -154,3 +168,12 @@ func update_exhaust(pos: Vector2, rot: float, gassing: bool, speed_frac: float) 
 	_exhaust.emitting = gassing
 	if gassing:
 		_exhaust.amount = clampi(int(6.0 + 10.0 * clampf(speed_frac, 0.0, 1.0)), 6, 16)
+
+
+# Build-30: mud spray while bogging in an omdurman pit. intensity
+# 0..1 follows mud strength x wheel spin (main computes it).
+func update_mud(pos: Vector2, intensity: float) -> void:
+	_mud.position = pos
+	_mud.emitting = intensity > 0.05
+	if _mud.emitting:
+		_mud.amount = clampi(int(6.0 + 20.0 * clampf(intensity, 0.0, 1.0)), 6, 26)
