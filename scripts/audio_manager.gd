@@ -1,47 +1,26 @@
 # Stage 7 audio manager: real sounds.
 #
-# SOURCES (FIXES4, 2026-12-06):
-# - Engine loops: four real recordings from vinish.dev, CC BY 4.0
-#   ("Sound effects by vinish.dev (https://vinish.dev/free-sound-effects),
-#   CC BY 4.0" — credit line kept here and in FIXES4_SOUNDS_NOTES.md).
-#   Prepared by tools/prepare_engine_loops.py: mono 11025 Hz 2.0 s
-#   seamless loops (99.5%+ of the energy is below 500 Hz, so 11025 Hz
-#   is transparent and each loop is only 44 KB). Per vehicle class:
-#   Hilux family -> old-car idle, vans -> four-cylinder idle,
-#   Rosa bus -> diesel-truck idle, lorry -> diesel-truck driving.
-#   Freesound was checked too, but every download there needs a login;
-#   nothing was taken from social media — no TikTok/Facebook/YouTube
-#   clip found had a clear free license, and credit alone is not
-#   permission (see FIXES4_SOUNDS_NOTES.md).
-# - Everything else is still synthesized from scratch in
-#   tools/gen_audio.py (numpy sines + shaped noise, 16-bit mono WAV
-#   at 22050 Hz — no recordings, no downloads, no stock audio).
-# - Build-31: the lorry gets its own synthesized old-diesel pair
-#   (tools/gen_lorry_sounds.py): lorry_idle.wav is the تقسيمة —
-#   uneven 4-cylinder idle chug with one weak cylinder — heard while
-#   standing / barely moving; lorry_drive.wav is the same diesel
-#   under load, pitch-scaled with throttle+speed while driving.
-#   update_engine crossfades between them by engine load. Original
-#   synthesis only; the TikTok clip the user linked was character
-#   reference, nothing was downloaded or copied.
-#
-# FIXES4 changes:
-# - Coin: was FAR too loud. Player -6 dB -> -20 dB AND the WAV
-#   amplitude 0.55 -> 0.40, about -17 dB total (~7x quieter).
-# - Click latency: the click player was ALREADY preloaded in _ready,
-#   so on-demand loading was NOT the cause. Real causes: (1) Godot
-#   Button's default action_mode is BUTTON_RELEASE, so `pressed` (and
-#   the click) fires on finger/mouse UP, ~100-300 ms after the tap
-#   lands on touch — that reads as "the click plays late"; (2) the old
-#   click was quiet (-10 dB, peak 0.33) with a soft 8 ms attack, so
-#   even on time it was easy to miss. Fix (1) is bind_click() below —
-#   the UI worker binds each button once through it; fix (2) is the
-#   sharper/louder click.wav (1 ms attack, peak ~0.65, player -6 dB).
+# SOURCES:
+# - Build-32 (his verdict on build-31: «اصوات السيارات لا تعجبني»):
+#   EVERY vehicle now has its own idle + drive sound pair, crossfaded
+#   by engine load (standing = idle character, gassing/rolling =
+#   drive character, pitch follows throttle+speed, per-press rev
+#   kept from build-29).
+#   - Lorry: the user's own two files, used as-is («هذان صوتا
+#     اللوري») — truck_idle_loop (تقسيمة) + truck_rev_turbo, copied
+#     into audio/lorry_idle.wav / lorry_drive.wav with only a
+#     loop-point crossfade (0.30 s / 0.40 s) so they loop cleanly.
+#   - Other eight: ORIGINAL synthesis (tools/gen_vehicle_sounds.py),
+#     character researched from car games, nothing copied from any
+#     game: أمجاد small petrol buzz, Hilux 81/82/83/80 old petrol
+#     growl (each slightly different), Hilux 2005 smoother/newer,
+#     كريز diesel-van knock, روزا bus-diesel rumble.
+# - Event sounds (coin/click/crash/fuel/rock_hit/...) are synthesized
+#   from scratch in tools/gen_audio.py. The old vinish.dev CC BY
+#   engine loops (engine_*.wav / engine_arcade_*.wav) are no longer
+#   used by the engine system.
 #
 # Design:
-# - The engine loop is a 2 s seamless WAV; its pitch_scale and volume
-#   follow speed + throttle every frame (update_engine, called by main).
-#   Heavier vehicles get a lower base pitch (see ENGINE_BASE_PITCH).
 # - Mute + volume live on the Master bus (linear_to_db); muted silences
 #   everything, volume scales it. Both persist in save.cfg ("audio"
 #   section) — this manager only HOLDS them and emits settings_changed;
@@ -55,35 +34,26 @@ extends Node
 
 signal settings_changed(muted: bool, volume: float)
 
-# FIXES4: one engine loop per vehicle CLASS (not per vehicle — the five
-# Hiluxes share the old-car idle and differ by base pitch, the two vans
-# share the four-cylinder idle). The donkey cart is gone (deleted
-# 2026-12-06), so there is no hoof/cart class any more.
-const ENGINE_STREAMS := {
-	"hilux": "res://audio/engine_hilux.wav",
-	"van": "res://audio/engine_van.wav",
-	"bus": "res://audio/engine_bus.wav",
-	"lorry": "res://audio/engine_lorry.wav",
-}
-const ENGINE_CLASS_FOR_VEHICLE := {
-	"hilux": "hilux",
-	"hilux80": "hilux",
-	"hilux82": "hilux",
-	"hilux83": "hilux",
-	"hilux84": "hilux",
-	"hyundai": "van",
-	"bluevan": "van",
-	"rosa": "bus",
-	"lorry": "lorry",
+# Build-32: one voice per vehicle. pitch_lo/pitch_hi = drive-loop
+# pitch range from idle-load to full rev (small petrol climbs high,
+# big diesel stays deep; the lorry's own rev recording is capped so
+# it never chipmunks). idle_vol/drive_vol in dB at full presence.
+const ENGINE_VOICES := {
+	"bluevan": {"pitch_lo": 0.90, "pitch_hi": 2.10},
+	"hilux": {"pitch_lo": 0.85, "pitch_hi": 1.95},
+	"hilux80": {"pitch_lo": 0.84, "pitch_hi": 1.92},
+	"hilux82": {"pitch_lo": 0.86, "pitch_hi": 1.97},
+	"hilux83": {"pitch_lo": 0.83, "pitch_hi": 1.90},
+	"hilux84": {"pitch_lo": 0.88, "pitch_hi": 2.05},
+	"hyundai": {"pitch_lo": 0.82, "pitch_hi": 1.80},
+	"rosa": {"pitch_lo": 0.80, "pitch_hi": 1.65},
+	"lorry": {"pitch_lo": 0.85, "pitch_hi": 1.50},
 }
 const COIN_STREAM := "res://audio/coin.wav"
 const FUEL_STREAM := "res://audio/fuel.wav"
 const CLICK_STREAM := "res://audio/click.wav"
 const CRASH_STREAM := "res://audio/crash.wav"
 const ROCK_HIT_STREAM := "res://audio/rock_hit.wav" # build-28 synthesized stone thud/clank
-# Build-31: lorry-only synthesized old-diesel pair (idle تقسيمة + drive).
-const LORRY_IDLE_STREAM := "res://audio/lorry_idle.wav"
-const LORRY_DRIVE_STREAM := "res://audio/lorry_drive.wav"
 const GAMEOVER_STREAM := "res://audio/gameover.wav"
 const LOWFUEL_STREAM := "res://audio/lowfuel.wav"
 
@@ -93,25 +63,12 @@ const LOWFUEL_STREAM := "res://audio/lowfuel.wav"
 const COIN_VOLUME_DB := -20.0
 const CLICK_VOLUME_DB := -6.0
 
-const ENGINE_BASE_PITCH := {
-	"hilux": 1.00,
-	"hilux80": 0.94,
-	"hilux82": 0.98,
-	"hilux83": 1.02,
-	"hilux84": 1.02,
-	"hyundai": 0.84,
-	"bluevan": 0.92,
-	"rosa": 0.74,
-	"lorry": 0.68,
-}
-
 var muted := false
 var volume := 1.0 # 0.0 .. 1.0, Master-bus scale (not per-sound)
 
 var _audio_ok := false
-var _engine_player: AudioStreamPlayer
-var _lorry_idle_player: AudioStreamPlayer # build-31 تقسيمة idle loop
-var _lorry_drive_player: AudioStreamPlayer # build-31 diesel under load
+var _idle_player: AudioStreamPlayer # build-32 idle character loop
+var _drive_player: AudioStreamPlayer # build-32 drive character loop
 var _coin_players: Array[AudioStreamPlayer] = []
 var _coin_next := 0
 var _fuel_player: AudioStreamPlayer
@@ -123,16 +80,12 @@ var _gameover_player: AudioStreamPlayer
 var _lowfuel_player: AudioStreamPlayer
 
 var _engine_vehicle := ""
-var _engine_class := "hilux"
-var _engine_stream_path := ""
-var _engine_base_pitch := 1.0
 var _engine_wanted := false
-var _engine_started_logged := false
 var _throttle_env := 0.0 # build-29: fast throttle envelope (rev layer)
 var _throttle_blip := 0.0 # build-29: extra transient on each fresh press
 var _prev_gas := false
-var _lorry_load := 0.0 # build-31: 0 = idle تقسيمة, 1 = full drive sound
-var _lorry_drive_on := false # build-31: crossfade state, for the log line
+var _engine_load := 0.0 # build-32: 0 = idle sound, 1 = full drive sound
+var _drive_on := false # build-32: crossfade state, for the log line
 # Play counts, for the --test-audio hook (verification, not gameplay).
 var plays := {"coin": 0, "fuel": 0, "click": 0, "crash": 0,
 	"gameover": 0, "lowfuel": 0, "land": 0, "rock_hit": 0}
@@ -144,13 +97,10 @@ func _ready() -> void:
 	if not _audio_ok:
 		print("[AUDIO] no audio server buses — sounds disabled (game unaffected)")
 		return
-	_engine_player = _make_player(ENGINE_STREAMS["hilux"], -16.0)
-	_set_engine_loop(_engine_player, ENGINE_STREAMS["hilux"])
-	_engine_stream_path = ENGINE_STREAMS["hilux"]
-	_lorry_idle_player = _make_player(LORRY_IDLE_STREAM, -30.0)
-	_set_engine_loop(_lorry_idle_player, LORRY_IDLE_STREAM)
-	_lorry_drive_player = _make_player(LORRY_DRIVE_STREAM, -30.0)
-	_set_engine_loop(_lorry_drive_player, LORRY_DRIVE_STREAM)
+	_idle_player = _make_player("res://audio/hilux_idle.wav", -30.0)
+	_set_engine_loop(_idle_player, "res://audio/hilux_idle.wav")
+	_drive_player = _make_player("res://audio/hilux_drive.wav", -30.0)
+	_set_engine_loop(_drive_player, "res://audio/hilux_drive.wav")
 	for i in 3:
 		var p := _make_player(COIN_STREAM, COIN_VOLUME_DB)
 		if p != null:
@@ -179,8 +129,8 @@ func _make_player(stream_path: String, vol_db: float) -> AudioStreamPlayer:
 
 
 # Point an engine player at a loop WAV and make it loop seamlessly.
-# Engine loops are 2.0 s, the lorry pair is 3.0 s — loop_end comes
-# from the stream's real length either way.
+# Synthesized loops are 3.0 s, the lorry pair is 2.31 s / 4.60 s —
+# loop_end comes from the stream's real length either way.
 func _set_engine_loop(player: AudioStreamPlayer, stream_path: String) -> void:
 	if player == null or not ResourceLoader.exists(stream_path):
 		print("[AUDIO] WARNING missing engine stream %s" % stream_path)
@@ -228,29 +178,19 @@ func set_volume(value: float) -> void:
 
 
 # --- engine ---------------------------------------------------------------
-# FIXES4: the engine sound now follows the vehicle CLASS — the five
-# Hiluxes share the old-car idle, the two vans share the four-cylinder
-# idle, Rosa gets the diesel-truck idle, the lorry gets the diesel
-# driving loop. Switching vehicle swaps the loop (and its base pitch).
+# Build-32: every vehicle has its own idle + drive pair
+# (audio/<vehicle>_idle.wav / <vehicle>_drive.wav). Switching vehicle
+# swaps both loops. Unknown ids fall back to the Hilux voice.
 func set_engine_vehicle(vehicle_id: String) -> void:
-	_engine_vehicle = vehicle_id
-	_engine_base_pitch = float(ENGINE_BASE_PITCH.get(vehicle_id, 1.0))
+	_engine_vehicle = vehicle_id if ENGINE_VOICES.has(vehicle_id) else "hilux"
 	_engine_wanted = false
-	_lorry_load = 0.0
-	_lorry_drive_on = false
+	_engine_load = 0.0
+	_drive_on = false
 	_stop_engine_player()
-	_engine_class = str(ENGINE_CLASS_FOR_VEHICLE.get(vehicle_id, "hilux"))
-	if vehicle_id == "lorry":
-		# Build-31: the lorry runs its own idle/drive pair (see
-		# _update_lorry_engine); the shared engine player stays off.
-		_engine_stream_path = LORRY_IDLE_STREAM
-		return
-	var stream_path: String = "res://audio/engine_arcade_%s.wav" % vehicle_id
-	if not ResourceLoader.exists(stream_path):
-		stream_path = str(ENGINE_STREAMS.get(_engine_class, ENGINE_STREAMS["hilux"]))
-	if stream_path != _engine_stream_path:
-		_engine_stream_path = stream_path
-		_set_engine_loop(_engine_player, stream_path)
+	_set_engine_loop(_idle_player, "res://audio/%s_idle.wav" % _engine_vehicle)
+	_set_engine_loop(_drive_player, "res://audio/%s_drive.wav" % _engine_vehicle)
+	print("[AUDIO] engine vehicle=%s idle=%s_idle.wav drive=%s_drive.wav" % [
+		_engine_vehicle, _engine_vehicle, _engine_vehicle])
 
 
 # Called every frame by main while driving. speed_frac 0..1 (0 = stopped,
@@ -261,86 +201,67 @@ func update_engine(speed_frac: float, gas: bool, enabled: bool, delta: float) ->
 		return
 	if muted:
 		return
-	var want: bool = enabled
-	if not want:
+	if not enabled:
 		_engine_wanted = false
 		_stop_engine_player()
 		return
 	_engine_wanted = true
-	if _engine_player == null:
+	if _idle_player == null or _drive_player == null:
 		return
 	# Build-29 (his complaint: repeated gas presses sounded identical):
 	# a dedicated throttle layer on top of the speed pitch. The envelope
 	# attacks in ~0.15 s on press and falls on release; every fresh press
 	# also fires a short blip, so feathering/tapping the pedal audibly
-	# revs the engine each time — even at speed, where the old
-	# speed+0.23 term was already clamped at maximum.
+	# revs the engine each time — even at speed.
 	if gas and not _prev_gas:
 		_throttle_blip = 1.0
 	_prev_gas = gas
 	var env_rate: float = 16.0 if gas else 7.0
 	_throttle_env = move_toward(_throttle_env, 1.0 if gas else 0.0, env_rate * delta)
 	_throttle_blip = move_toward(_throttle_blip, 0.0, 4.5 * delta)
-	if _engine_vehicle == "lorry":
-		_update_lorry_engine(speed_frac, delta)
-		return
-	var rev: float = clampf(speed_frac + 0.18 * _throttle_env, 0.0, 1.0)
-	# Preserve the vehicle's identity: heavy lorry/Rosa loops stay deeper,
-	# while the Hilux family and vans climb higher under throttle.
-	var pitch: float = clampf(_engine_base_pitch * lerpf(0.85, 2.35, rev)
-		* (1.0 + 0.34 * _throttle_env + 0.20 * _throttle_blip), 0.55, 3.15)
-	var blend: float = 1.0 - exp(-18.0 * delta) # fast attack, no lazy glide
-	_engine_player.pitch_scale = lerpf(_engine_player.pitch_scale, pitch, blend)
-	var target_vol: float = lerpf(-23.0, -9.0, rev) + 5.0 * _throttle_env + 2.5 * _throttle_blip
-	_engine_player.volume_db = lerpf(_engine_player.volume_db, minf(target_vol, -2.0), blend)
-	if not _engine_player.playing:
-		_engine_player.play()
-		if not _engine_started_logged:
-			_engine_started_logged = true
-			print("[AUDIO] engine started vehicle=%s class=%s stream=%s base_pitch=%.2f pitch=%.2f vol_db=%.1f" % [
-				_engine_vehicle, _engine_class, _engine_stream_path, _engine_base_pitch, pitch, _engine_player.volume_db])
+	_update_engine_pair(speed_frac, delta)
 
 
-# Build-31: lorry old-diesel pair. Standing / barely moving, the
-# تقسيمة idle chug is what you hear; pressing gas or rolling fades
-# the driving diesel in over it (load = throttle + speed + the
-# per-press blip, so feathering the pedal still revs audibly).
-# Both loops keep playing through the crossfade (the quiet side sits
-# at -30 dB, inaudible under the other) so there is never a gap or
-# a restart click. Idle pitch rises a touch on a blip; drive pitch
-# follows rev like the other engines but stays deep (old diesel).
-func _update_lorry_engine(speed_frac: float, delta: float) -> void:
-	if _lorry_idle_player == null or _lorry_drive_player == null:
-		return
+# Build-32: idle/drive crossfade for every vehicle (generalizes the
+# build-31 lorry pair). Standing / barely moving, the idle character
+# is what you hear; pressing gas or rolling fades the drive sound in
+# over it (load = throttle + speed + the per-press blip, so
+# feathering the pedal still revs audibly). Both loops keep playing
+# through the crossfade (the quiet side sits at -30 dB) so there is
+# never a gap or a restart click. Idle pitch rises a touch on a
+# blip; drive pitch follows rev inside the vehicle's own range.
+func _update_engine_pair(speed_frac: float, delta: float) -> void:
+	var voice: Dictionary = ENGINE_VOICES.get(_engine_vehicle, ENGINE_VOICES["hilux"])
 	var load_target: float = clampf(0.62 * _throttle_env \
 		+ 0.55 * speed_frac + 0.35 * _throttle_blip, 0.0, 1.0)
-	var rate: float = 2.4 if load_target > _lorry_load else 1.5
-	_lorry_load = move_toward(_lorry_load, load_target, rate * delta)
+	var rate: float = 2.4 if load_target > _engine_load else 1.5
+	_engine_load = move_toward(_engine_load, load_target, rate * delta)
 	var blend: float = 1.0 - exp(-14.0 * delta)
-	var idle_vol: float = lerpf(-13.0, -30.0, _lorry_load)
-	var drive_vol: float = lerpf(-30.0, -7.5, _lorry_load) \
+	var idle_vol: float = lerpf(-13.0, -30.0, _engine_load)
+	var drive_vol: float = lerpf(-30.0, -7.5, _engine_load) \
 		+ 2.5 * _throttle_env + 1.5 * _throttle_blip
-	_lorry_idle_player.volume_db = lerpf(_lorry_idle_player.volume_db, idle_vol, blend)
-	_lorry_drive_player.volume_db = lerpf(_lorry_drive_player.volume_db,
+	_idle_player.volume_db = lerpf(_idle_player.volume_db, idle_vol, blend)
+	_drive_player.volume_db = lerpf(_drive_player.volume_db,
 		minf(drive_vol, -3.0), blend)
-	_lorry_idle_player.pitch_scale = lerpf(_lorry_idle_player.pitch_scale,
+	_idle_player.pitch_scale = lerpf(_idle_player.pitch_scale,
 		0.96 + 0.10 * _throttle_env + 0.06 * _throttle_blip, blend)
 	var rev: float = clampf(speed_frac + 0.18 * _throttle_env, 0.0, 1.0)
-	var drive_pitch: float = clampf(lerpf(0.82, 1.85, rev) \
-		* (1.0 + 0.22 * _throttle_env + 0.14 * _throttle_blip), 0.6, 2.6)
-	_lorry_drive_player.pitch_scale = lerpf(_lorry_drive_player.pitch_scale,
+	var drive_pitch: float = clampf(lerpf(float(voice["pitch_lo"]),
+		float(voice["pitch_hi"]), rev) \
+		* (1.0 + 0.16 * _throttle_env + 0.10 * _throttle_blip), 0.6, 2.8)
+	_drive_player.pitch_scale = lerpf(_drive_player.pitch_scale,
 		drive_pitch, blend)
-	if not _lorry_idle_player.playing:
-		_lorry_idle_player.play()
-	if not _lorry_drive_player.playing:
-		_lorry_drive_player.play()
-	var drive_on: bool = _lorry_load > 0.5
-	if drive_on != _lorry_drive_on:
-		_lorry_drive_on = drive_on
-		print("[AUDIO] lorry sound -> %s load=%.2f idle_vol=%.1f drive_vol=%.1f drive_pitch=%.2f" % [
-			"drive" if drive_on else "idle تقسيمة", _lorry_load,
-			_lorry_idle_player.volume_db, _lorry_drive_player.volume_db,
-			_lorry_drive_player.pitch_scale])
+	if not _idle_player.playing:
+		_idle_player.play()
+	if not _drive_player.playing:
+		_drive_player.play()
+	var drive_on: bool = _engine_load > 0.5
+	if drive_on != _drive_on:
+		_drive_on = drive_on
+		print("[AUDIO] engine sound -> %s vehicle=%s load=%.2f idle_vol=%.1f drive_vol=%.1f drive_pitch=%.2f" % [
+			"drive" if drive_on else "idle", _engine_vehicle, _engine_load,
+			_idle_player.volume_db, _drive_player.volume_db,
+			_drive_player.pitch_scale])
 
 
 func stop_engine() -> void:
@@ -358,7 +279,7 @@ func stop_all() -> void:
 			p.stop()
 	for p in [_fuel_player, _click_player, _crash_player, _land_player,
 			_rock_hit_player, _gameover_player, _lowfuel_player,
-			_lorry_idle_player, _lorry_drive_player]:
+			_idle_player, _drive_player]:
 		if p != null and p.playing:
 			p.stop()
 
@@ -370,9 +291,9 @@ func stop_all() -> void:
 func release_streams() -> void:
 	var players: Array[AudioStreamPlayer] = []
 	players.append_array(_coin_players)
-	for p in [_engine_player, _fuel_player, _click_player, _crash_player,
+	for p in [_fuel_player, _click_player, _crash_player,
 			_land_player, _rock_hit_player, _gameover_player, _lowfuel_player,
-			_lorry_idle_player, _lorry_drive_player]:
+			_idle_player, _drive_player]:
 		players.append(p)
 	for p in players:
 		if p != null:
@@ -384,32 +305,22 @@ func _stop_engine_player() -> void:
 	_throttle_env = 0.0
 	_throttle_blip = 0.0
 	_prev_gas = false
-	_lorry_load = 0.0
-	_lorry_drive_on = false
-	if _engine_player != null and _engine_player.playing:
-		_engine_player.stop()
-	for p in [_lorry_idle_player, _lorry_drive_player]:
+	_engine_load = 0.0
+	_drive_on = false
+	for p in [_idle_player, _drive_player]:
 		if p != null and p.playing:
 			p.stop()
-	_engine_started_logged = false
 
 
 func engine_playing() -> bool:
 	if muted:
 		return false
-	if _engine_vehicle == "lorry":
-		return _lorry_idle_player != null and _lorry_idle_player.playing
-	return _engine_player != null and _engine_player.playing
+	return _idle_player != null and _idle_player.playing
 
 
 func engine_pitch() -> float:
-	if _engine_vehicle == "lorry":
-		var p: AudioStreamPlayer = _lorry_drive_player if _lorry_drive_on \
-			else _lorry_idle_player
-		return 0.0 if p == null else p.pitch_scale
-	if _engine_player == null:
-		return 0.0
-	return _engine_player.pitch_scale
+	var p: AudioStreamPlayer = _drive_player if _drive_on else _idle_player
+	return 0.0 if p == null else p.pitch_scale
 
 
 func throttle_env() -> float:
@@ -417,23 +328,18 @@ func throttle_env() -> float:
 
 
 func engine_volume_db() -> float:
-	if _engine_vehicle == "lorry":
-		var p: AudioStreamPlayer = _lorry_drive_player if _lorry_drive_on \
-			else _lorry_idle_player
-		return 0.0 if p == null else p.volume_db
-	if _engine_player == null:
-		return 0.0
-	return _engine_player.volume_db
+	var p: AudioStreamPlayer = _drive_player if _drive_on else _idle_player
+	return 0.0 if p == null else p.volume_db
 
 
-# The engine class ("hilux" | "van" | "bus" | "lorry") and loop file the
-# current vehicle uses — for logs and the --test-audio hook.
+# The current vehicle's voice id and idle loop path — for logs and
+# the --test-audio hook.
 func engine_class() -> String:
-	return _engine_class
+	return _engine_vehicle
 
 
 func engine_stream_path() -> String:
-	return _engine_stream_path
+	return "res://audio/%s_idle.wav" % _engine_vehicle
 
 
 # --- event sounds -----------------------------------------------------------

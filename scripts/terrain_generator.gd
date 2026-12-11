@@ -34,32 +34,45 @@ const GROUND_FRICTION := 1.0
 # false = the previous street layout (all the old features, untouched).
 # ------------------------------------------------------------------
 const HCR_MODE := true
-const HCR_FLAT_START_X := 600.0      # flat until here (~20 m)
-const HCR_FADE_IN_PX := 1800.0       # hills fade in over this length
+# Build-32 (his verdict on build-31: «صعوبة الطرق لا تعجبني...
+# اللعبة مملة» — road difficulty doesn't please me, the game is
+# boring): terrain FUN rework to real Hill Climb pacing. Research
+# findings applied: procedural FLOWING hills, a flat/gentle start to
+# build speed, GRADUAL difficulty scaling (no sudden spikes), a
+# maximum-slope constraint so no climb is impossible, recovery
+# sections between hard parts, smooth transitions. Fun = momentum
+# management + balance + reward pacing + variety, NOT relentless
+# steepness (build-31 late road: median slope 20 deg, p90 37 deg —
+# a wall that never lets up). The base profile now breathes in
+# sections (calm rollers <-> intense climbs) via a slow envelope;
+# obstacles are EVENTS with breathing room, not constant. Measured
+# base slopes (Python, same formula): 0-200 m p90 6 deg, 0-500 m
+# p90 12, 500-1500 m p50 6 / p90 16 / p99 25, 1500-3000 m p50 13 /
+# p90 26 / p99 40 / max 44 (challenge faces exist, rarely).
+const HCR_FLAT_START_X := 1800.0     # flat until here (~60 m) — build speed, learn the pedals
+const HCR_FADE_IN_PX := 4500.0       # hills fade in over this length (~150 m)
 const HCR_DIFFICULTY_LEN_PX := 89400.0 # distance over which difficulty rises 0 -> 1 (to ~3000 m)
-const HCR_SCALE_START := 0.38        # build-31 (his order: hills MORE and MUCH more winding «المرتفعات اكثر ومتعرجة اكثثثثر»): start kept at build-30 level so early crests do not launch (his «قلل الطيران»), gain carries the extra steepness
-const HCR_SCALE_GAIN := 1.04         # build-31: 0.82 -> 1.04 (end scale 1.42 vs build-30's 1.20)
-const HCR_BUMP_FIRST_X := 6000.0     # first small bump (~200 m)
-const HCR_BUMP_SPACING := 1250.0     # one slot per ~42 m, ~55% of slots hold a bump
-# 2026-12-10 harder pass (his: «السيارات تتخطى العقبات والمرتفعات بسهولة»):
-# RIDGES = steep mesa-like climbs (rise 25 deg, plateau, then a 34 deg
-# drop-off that launches the truck); ROCKS = solid boulders on the road.
-const HCR_RIDGE_FIRST_X := 9000.0    # first ridge (~300 m)
-const HCR_RIDGE_SPACING := 3000.0    # one slot per ~100 m, 75% hold a ridge
-const HCR_ROCK_FIRST_X := 4500.0     # first boulder (~150 m)
-const HCR_ROCK_SPACING := 700.0      # one slot per ~23 m; chance rises 25% -> 65%
+const HCR_BUMP_FIRST_X := 6000.0     # first small dirt bump (~200 m)
+const HCR_BUMP_SPACING := 1250.0     # one slot per ~42 m, ~40% of slots hold a bump
+# RIDGES = gentle mesa climbs (build-31 softened: small hop at the
+# crest, never a launch). Build-32: rarer events, wider spacing.
+const HCR_RIDGE_FIRST_X := 12000.0   # first ridge (~400 m)
+const HCR_RIDGE_SPACING := 4500.0    # one slot per ~150 m, 55% hold a ridge
+const HCR_ROCK_FIRST_X := 6000.0     # first boulder (~200 m, desert only)
+const HCR_ROCK_SPACING := 1100.0     # one slot per ~37 m; chance rises 18% -> 48%
 # Build-30 (his order: «كل بيئة فيها عوائقها» — each environment has
 # its OWN obstacles, Hill Climb stage character): rocks ONLY in
 # صحراء الشمال (smooth/rounded) + soft-sand drag patches there;
 # prominent smooth round speed bumps (مطبات) on the asphalt
 # environments (شارع 15 الخرطوم + ضفاف النيل); mud pits in
 # سوق أم درمان (real depression, torque cut + bogging by pit size).
-const BUMP30_FIRST_X := 7500.0       # first speed bump (~250 m, asphalt only)
-const BUMP30_SPACING := 1800.0       # one slot per ~60 m, 70% hold a bump
-const MUD30_FIRST_X := 6000.0        # first mud pit (~200 m, omdurman only)
-const MUD30_SPACING := 2100.0        # one slot per ~70 m, 75% hold a pit
-const SAND30_FIRST_X := 5400.0       # first soft-sand patch (~180 m, desert only)
-const SAND30_SPACING := 1700.0       # one slot per ~57 m, 65% hold a patch
+# Build-32: spaced as events with breathing room between them.
+const BUMP30_FIRST_X := 9000.0       # first speed bump (~300 m, asphalt only)
+const BUMP30_SPACING := 2600.0       # one slot per ~87 m, 55% hold a bump
+const MUD30_FIRST_X := 7500.0        # first mud pit (~250 m, omdurman only)
+const MUD30_SPACING := 3000.0        # one slot per ~100 m, 60% hold a pit
+const SAND30_FIRST_X := 6600.0       # first soft-sand patch (~220 m, desert only)
+const SAND30_SPACING := 2400.0       # one slot per ~80 m, 55% hold a patch
 
 # Stage 6: the selected environment (set by Main / MainMenu from the save
 # before the terrain is built; --autotest-env=<id> overrides it in-memory
@@ -216,37 +229,32 @@ const BIG_CLIFF_D := 285.0 # 2026-12-10 build-25: pits MUCH harder by his order 
 const BIG_LAND_LEN := 300.0 # flat pit bottom (px)
 const BIG_BACK_LEN := 600.0 # 2026-12-10 build-25: rise-back lengthened 550 -> 600 px to keep the much deeper pit climbable; because the pit is 40 px deeper, the smoothstep exit is still steeper at its maximum than build-24 and a bad landing costs more time/fuel.
 
-# HCR road profile. Four incommensurate sine waves (long swell, main
-# hills, small rolls, texture) give endless non-repeating terrain; the
-# whole sum is scaled by a difficulty factor that climbs with distance,
-# so the first ~300 m are gentle (max ~14 deg) and the last stretch is
-# steep (p99 ~35 deg). Measured in Python from this same formula.
-# Build-30: scale up (start 0.36 -> 0.38, gain 0.70 -> 0.82, end
-# scale 1.20) so the road winds more and climbs much steeper late
-# (his «متعرجة اكثر... صعبة جدا»); long/texture waves trimmed
-# (300 -> 285, 15 -> 10) and ridges softened below, so crest
-# launches stay small hops (his «خفف الطيران») — measured autotest
-# max_air 1.03 s vs 1.00 s build-29 values, total_air down.
-# Build-31 (his «المرتفعات اكثر ومتعرجة اكثثثثر» + «قلل الطيران
-# خلها اكثر ثابتة في الارض»): scale 0.38/1.04 (end 1.42) and the
-# mid-frequency winding wave strengthened (175@0.00185 ->
-# 205@0.00210: more frequent direction changes, steeper faces),
-# while crest curvature stays at build-30 level (58@0.00390,
-# texture 10 -> 6) and ridges are lowered below — winding comes
-# from the hill shape, not from launching. A first cut (0.44/0.96
-# + sharper crests) launched the autotest truck for 2.26 s; this
-# rebalance keeps early crests launch-safe and puts the extra
-# steepness late. Base-profile slopes (Python, same formula):
-# 0-500 m p90 18 / p99 22 deg, 500-1500 m p90 28, 1500-3000 m
-# p90 37 / p99 46 (build-30: 16/21, 22, 30/40).
+# HCR road profile, build-32 FUN rework (see the HCR_MODE constants
+# above for why). Four incommensurate sine waves (long swell ~291 m,
+# main hills ~113 m, rolls ~55 m, texture) give endless non-repeating
+# flowing terrain; three slow modulators shape the pacing:
+# - fade-in: flat 60 m, gentle rollers by ~210 m (build speed first);
+# - difficulty scale 0.36 -> 1.28 across the 3000 m (gradual, pow
+#   1.05 so the early game stays friendly and the late game earns
+#   its steep faces);
+# - section envelope (periods ~550 m + ~1600 m): the road BREATHES —
+#   calm recovery stretches alternate with intense climb sections,
+#   the rhythm that makes Hill Climb fun instead of a constant wall.
+# Maximum slope is constrained by construction (wave amp*freq sum):
+# late p99 40 deg / max 44 deg, and steep faces arrive after
+# descents (momentum), never as a surprise wall. Crest curvature
+# gives a small satisfying hop at speed, planted when careful.
+# Measured in Python from this same formula (see build-32 report).
 static func _hcr_base_y(x: float) -> float:
 	var d: float = clampf((x - HCR_FLAT_START_X) / HCR_DIFFICULTY_LEN_PX, 0.0, 1.0)
-	var scale: float = HCR_SCALE_START + HCR_SCALE_GAIN * pow(d, 0.85)
-	var y: float = 285.0 * sin(x * 0.00085 + 1.1) \
-		+ 205.0 * sin(x * 0.00210 + 2.3) \
-		+ 58.0 * sin(x * 0.00390 + 0.4) \
-		+ 6.0 * sin(x * 0.00900 + 1.7)
-	y *= scale
+	var scale: float = 0.36 + 0.92 * pow(d, 1.05)
+	var env: float = 0.72 + 0.24 * sin(x * 0.00038 + 2.0) \
+		+ 0.14 * sin(x * 0.00013 + 0.7)
+	var y: float = 340.0 * sin(x * 0.00072 + 1.1) \
+		+ 230.0 * sin(x * 0.00185 + 2.3) \
+		+ 82.0 * sin(x * 0.00380 + 0.4) \
+		+ 8.0 * sin(x * 0.00800 + 1.7)
+	y *= scale * env
 	y *= smoothstep(0.0, 1.0, (x - HCR_FLAT_START_X) / HCR_FADE_IN_PX)
 	return y
 
@@ -273,7 +281,7 @@ static func _slot_ok(c: float, can_clear: float) -> bool:
 # Speed bump slot k -> Vector3(centre, half_width, height); centre < 0
 # = no bump in this slot. Asphalt environments only.
 static func _speed_bump_slot(k: int) -> Vector3:
-	if not _is_asphalt() or _feat_hash(k * 43 + 6) < 0.30:
+	if not _is_asphalt() or _feat_hash(k * 43 + 6) < 0.45:
 		return Vector3(-1.0, 0.0, 0.0)
 	var c: float = BUMP30_FIRST_X + float(k) * BUMP30_SPACING \
 		+ (_feat_hash(k * 47 + 2) - 0.5) * 600.0
@@ -306,7 +314,7 @@ static func _speed_bump_at(x: float) -> float:
 # no pit. Omdurman only. Bigger pit = wider AND deeper (his «توحل
 # فيها علي حسب حجم حفرة الوحل»): half 260-520 px, depth 24-52 px.
 static func _mud_pit_slot(k: int) -> Vector3:
-	if environment_id != Environments.OMDURMAN or _feat_hash(k * 61 + 3) < 0.25:
+	if environment_id != Environments.OMDURMAN or _feat_hash(k * 61 + 3) < 0.40:
 		return Vector3(-1.0, 0.0, 0.0)
 	var c: float = MUD30_FIRST_X + float(k) * MUD30_SPACING \
 		+ (_feat_hash(k * 67 + 9) - 0.5) * 700.0
@@ -345,7 +353,7 @@ static func mud_strength_at(x: float) -> float:
 # Soft-sand patch slot k -> Vector3(centre, half_width, 0). Desert
 # only; flat road, the drag is the obstacle (Hill Climb desert feel).
 static func _sand_slot(k: int) -> Vector3:
-	if environment_id != "desert" or _feat_hash(k * 73 + 7) < 0.35:
+	if environment_id != "desert" or _feat_hash(k * 73 + 7) < 0.45:
 		return Vector3(-1.0, 0.0, 0.0)
 	var c: float = SAND30_FIRST_X + float(k) * SAND30_SPACING \
 		+ (_feat_hash(k * 79 + 1) - 0.5) * 600.0
@@ -378,7 +386,7 @@ static func _hcr_bump_at(x: float) -> float:
 	var idx: int = int(round((x - HCR_BUMP_FIRST_X) / HCR_BUMP_SPACING))
 	var result := 0.0
 	for k in range(maxi(0, idx - 1), idx + 2):
-		if _feat_hash(k * 31 + 7) < 0.45:
+		if _feat_hash(k * 31 + 7) < 0.60:
 			continue
 		var c: float = HCR_BUMP_FIRST_X + float(k) * HCR_BUMP_SPACING \
 			+ (_feat_hash(k * 17 + 3) - 0.5) * 500.0
@@ -408,7 +416,7 @@ static func _hcr_ridge_at(x: float) -> float:
 	var idx: int = int(floor((x - HCR_RIDGE_FIRST_X) / HCR_RIDGE_SPACING))
 	var result := 0.0
 	for k in range(maxi(0, idx - 1), idx + 2):
-		if _feat_hash(k * 41 + 5) < 0.25:
+		if _feat_hash(k * 41 + 5) < 0.45:
 			continue
 		var c: float = HCR_RIDGE_FIRST_X + float(k) * HCR_RIDGE_SPACING \
 			+ (_feat_hash(k * 13 + 8) - 0.5) * 500.0
@@ -679,7 +687,7 @@ func _build_rocks() -> void:
 	var max_k: int = int((FINISH_X_PX - 1500.0 - HCR_ROCK_FIRST_X) / HCR_ROCK_SPACING)
 	for k in range(max_k + 1):
 		var d: float = clampf((HCR_ROCK_FIRST_X + float(k) * HCR_ROCK_SPACING - HCR_FLAT_START_X) / HCR_DIFFICULTY_LEN_PX, 0.0, 1.0)
-		if _feat_hash(k * 53 + 9) > 0.25 + 0.40 * d:
+		if _feat_hash(k * 53 + 9) > 0.18 + 0.30 * d:
 			continue
 		var x: float = HCR_ROCK_FIRST_X + float(k) * HCR_ROCK_SPACING + (_feat_hash(k * 59 + 2) - 0.5) * 300.0
 		var near_can := false
@@ -694,7 +702,7 @@ func _build_rocks() -> void:
 		var w: float = 90.0 + 70.0 * _feat_hash(k * 61 + 4)
 		var h: float = (26.0 + 26.0 * _feat_hash(k * 67 + 6)) * (0.8 + 0.4 * d)
 		_add_rock(x, w, minf(h, 64.0))
-		if _feat_hash(k * 71 + 1) > 0.72:
+		if _feat_hash(k * 71 + 1) > 0.82:
 			var x2: float = x + 150.0 + 40.0 * _feat_hash(k * 73 + 3)
 			if absf((ground_y(x2 + 60.0) - ground_y(x2 - 60.0)) / 120.0) <= 0.42:
 				_add_rock(x2, w * 0.7, minf(h * 0.75, 64.0))

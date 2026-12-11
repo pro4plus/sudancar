@@ -15,7 +15,7 @@ const COIN_TEXTURE := "res://collectibles/coins/coin.png"
 const FUEL_TEXTURE := "res://collectibles/fuel/fuel_can.png"
 const COIN_RADIUS := 75.0 # pickup distance from the truck centre
 const FUEL_RADIUS := 85.0
-const COIN_SPACING := 1500.0 # px between coin groups (~50 m)
+const COIN_SPACING := 1400.0 # px between coin groups (~47 m), build-32
 # FIXES4 (2026-12-06) — the gaps were too short: at 750 px (25 m) the
 # clear gap between groups was only 750 - 3*74 = 528 px (~17.6 m, ~1.2 s
 # at 55 km/h), so the user collected one group and immediately hit the
@@ -75,59 +75,62 @@ func _hash(n: int) -> float:
 	return v - floor(v)
 
 func _build() -> void:
-	# Coins: groups every 1500 px from x=600. Every 4th group is an arc
-	# over a nearby crest; the rest are flat lines of 8.
-	var group_x := 600.0
-	var k := 0
+	# Build-32 coin placement: coins as DECISIONS, not decoration
+	# (his «اللعبة مملة» — reward pacing is part of the fun). The
+	# road is scanned for real crests and each gets a coin ARC
+	# (reward the jump line over the crest; every 5th arc is HIGH,
+	# only a real hop collects it — skilled players earn more).
+	# Between crests, lines hug the surface every ~42 m: down a
+	# descent they reward carrying speed, up a climb / across a
+	# flat they reward the clean line. ~500 coins, economy unchanged.
+	var crests: Array[float] = []
+	var sample_step := 25.0
+	var samples: Array[float] = []
+	var sx := 0.0
+	while sx <= TerrainGenerator.X_END - 1500.0:
+		samples.append(TerrainGenerator.ground_y(sx))
+		sx += sample_step
+	for i in range(20, samples.size() - 20):
+		var cx: float = float(i) * sample_step
+		if cx < 2500.0:
+			continue
+		var is_min := true
+		for j in range(i - 20, i + 21):
+			if samples[j] < samples[i]:
+				is_min = false
+				break
+		if not is_min:
+			continue
+		var prominence: float = minf(samples[i - 20], samples[i + 20]) - samples[i]
+		if prominence <= 45.0:
+			continue
+		if crests.is_empty() or cx - crests[crests.size() - 1] > 1800.0:
+			crests.append(cx)
+		elif samples[i] < TerrainGenerator.ground_y(crests[crests.size() - 1]):
+			crests[crests.size() - 1] = cx
+	var arc_count := 0
+	for cx in crests:
+		arc_count += 1
+		var crest_y: float = TerrainGenerator.ground_y(cx)
+		var high: bool = arc_count % 5 == 0
+		var base_h: float = 150.0 if high else 95.0
+		var step_h: float = 26.0 if high else 18.0
+		for i in range(9):
+			var px: float = cx + float(i - 4) * 74.0
+			var py: float = crest_y - base_h - float(4 - absi(i - 4)) * step_h
+			_add_coin(Vector2(px, py))
+	var group_x := 900.0
 	while group_x < TerrainGenerator.X_END - 1500.0:
-		if k % 4 == 3:
-			# Find the crest (lowest ground_y) near this group.
-			var crest_x := group_x
-			var crest_y := TerrainGenerator.ground_y(group_x)
-			var sx: float = group_x - 250.0
-			while sx <= group_x + 250.0:
-				var gy: float = TerrainGenerator.ground_y(sx)
-				if gy < crest_y:
-					crest_y = gy
-					crest_x = sx
-				sx += 25.0
-			for i in range(9):
-				var px: float = crest_x + float(i - 4) * 74.0
-				var py: float = crest_y - 95.0 - float(4 - absi(i - 4)) * 18.0
-				_add_coin(Vector2(px, py))
-		else:
-			for i in range(8):
+		var near_arc := false
+		for cx in crests:
+			if absf(group_x - cx) <= 800.0:
+				near_arc = true
+				break
+		if not near_arc:
+			for i in range(7):
 				var px: float = group_x + float(i) * 74.0
 				_add_coin(Vector2(px, TerrainGenerator.ground_y(px) - 70.0))
-		group_x += COIN_SPACING
-		k += 1
-	# 2026-12-09 (reasonable difficulty) — RISK COINS: high arcs over
-	# HILL crests, every 15th feature slot. The middle coin sits ~200 px
-	# above the crest (normal crest arcs peak at ~167 px), so the truck
-	# must catch real air off the hill to grab it. A skilled player
-	# earns more; a cautious one can skip them — pure bonus, the road
-	# still pays on its own.
-	var max_k: int = int((TerrainGenerator.X_END - TerrainGenerator.FEAT_FIRST_X) / TerrainGenerator.FEAT_SPACING)
-	# Step 12 from 3: every one of these slots is a HILL (k % 12 == 3),
-	# so ~10 clusters across the road instead of the 2 that a step of
-	# 15 happened to land on. None is a big-jump/runway slot (9-12 mod 24).
-	for rk in range(3, max_k + 1, 12):
-		if TerrainGenerator._feature_kind(rk) != TerrainGenerator.KIND_HILL:
-			continue
-		var rcx: float = TerrainGenerator._center(rk)
-		var rcrest_x := rcx
-		var rcrest_y := TerrainGenerator.ground_y(rcx)
-		var rsx: float = rcx - 250.0
-		while rsx <= rcx + 250.0:
-			var rgy: float = TerrainGenerator.ground_y(rsx)
-			if rgy < rcrest_y:
-				rcrest_y = rgy
-				rcrest_x = rsx
-			rsx += 25.0
-		for i in range(5):
-			var rpx: float = rcrest_x + float(i - 2) * 74.0
-			var rpy: float = rcrest_y - 140.0 - float(2 - absi(i - 2)) * 30.0
-			_add_coin(Vector2(rpx, rpy))
+		group_x += 1250.0
 	# Fuel cans at fixed distances along the road.
 	var fuel_distances: Array = FUEL_DISTANCES_HCR_M if TerrainGenerator.HCR_MODE else FUEL_DISTANCES_M
 	for d in fuel_distances:

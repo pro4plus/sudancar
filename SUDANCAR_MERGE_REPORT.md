@@ -1214,3 +1214,91 @@ No fuel/finish test (his standing instruction).
   SUDANCAR_MERGE_REPORT.md.
 - Binary files changed (browser upload): audio/lorry_idle.wav,
   audio/lorry_drive.wav.
+
+## Build-32 — per-vehicle sounds (lorry = his files), terrain fun rework (2026-12-11)
+
+His build-31 verdict (voice note + 2 uploaded WAVs): «اصوات السيارات
+لا تعجبني، صعوبة الطرق لا تعجبني، اللعبة مملة» — car sounds and
+road difficulty don't please him, the game is boring; the lorry
+sound was not like what he sent, so he uploaded the lorry's two
+sounds himself («هذان صوتا اللوري»). Research applied (Hill Climb
+Racing design): flowing procedural hills, flat/gentle start,
+GRADUAL difficulty scaling, maximum-slope constraint, recovery
+sections, smooth transitions; fun = momentum + balance + reward
+pacing + variety, not relentless steepness. No fuel/finish test
+(his standing instruction — he judges fuel on his phone).
+
+- LORRY SOUNDS = HIS FILES, as-is: truck_idle_loop_short (2.61 s)
+  -> audio/lorry_idle.wav, truck_rev_turbo_short (5.0 s) ->
+  audio/lorry_drive.wav, copied with ONLY a loop-point crossfade
+  (0.30 s / 0.40 s raised-cosine; idle 2.31 s, drive 4.60 s after
+  trim, seams clean, character untouched, 44.1 kHz kept). Both
+  -14 dBFS RMS, matching existing balance. Idle loop standing,
+  rev sound gassing/moving, pitch by load (capped 1.50 so his
+  recording never chipmunks), per-press rev kept.
+- OTHER 8 VEHICLES: original synthesized idle+drive pairs
+  (tools/gen_vehicle_sounds.py, character researched, nothing
+  copied from any game): أمجاد small petrol buzz (800/1550 rpm),
+  Hilux 81/80/82/83 old petrol growl each slightly different
+  (600-665 rpm idle, roughness/clatter varies, 83-slot oldest),
+  Hilux 2005 smoother/newer (720/1380), كريز diesel-van knock
+  (700/1280, strong clatter), روزا bus-diesel rumble (550/1020,
+  deep). 3.0 s seamless loops, peak 0.65/0.72, RMS ~-13 dBFS.
+  audio_manager generalized: EVERY vehicle crossfades idle<->drive
+  by engine load (throttle+speed+blip), drive pitch inside its own
+  range (bluevan to 2.10, rosa to 1.65). Verified in log: lorry
+  «engine sound -> drive vehicle=lorry load=0.60», engine_playing
+  true; all 18 WAVs + .import present.
+- TERRAIN FUN REWORK: flat 60 m, gentle rollers by ~210 m;
+  difficulty scale 0.36 -> 1.28 gradual (pow 1.05); section
+  envelope (periods ~550 m + ~1600 m) makes the road breathe —
+  calm recovery stretches alternate with intense climbs; waves
+  retuned (340@0.00072 long swell, 230@0.00185 main, 82@0.00380
+  rolls). Base slopes (Python, same formula): 0-200 m p90 6 deg,
+  0-500 m p90 12, 500-1500 m p50 6/p90 16/p99 25, 1500-3000 m
+  p50 13/p90 26/p99 40/max 44 (build-31 late: p50 20/p90 37/max
+  49 — a constant wall). Window rhythm (250 m p90): calm 11-15
+  deg vs intense 26-28 deg. Fuel-can slopes all <= 18 deg.
+- OBSTACLES AS EVENTS (breathing room, per-env character kept):
+  speed bumps first 300 m, slot 87 m, 55% (was 250/60/70%); mud
+  pits first 250 m, slot 100 m, 60% (was 200/70/75%); sand first
+  220 m, slot 80 m, 55% (was 180/57/65%); desert rocks first
+  200 m, slot 37 m, chance 18->48% (was 150/23/25->65%), pairs
+  rarer; ridges first 400 m, slot 150 m, 55% (was 300/100/75%);
+  dirt bumps 40% (was 55%).
+- COINS AS DECISIONS: road scanned for real crests (14 found),
+  each gets a 9-coin arc (every 5th HIGH, hop-only); surface-
+  hugging lines every ~42 m between crests (descent = speed
+  reward, climb/flat = clean-line reward). 504 placed.
+- Validation (autotest 8 s full gas, Hilux 81): khartoum
+  240.8 m/40/fuel 57% max_air 0.13 s, omdurman 240.7/40/57%
+  0.18 s, nile 239.6/40/57% 0.18 s, desert 235.6/40/58% 0.19 s;
+  flips=0 everywhere, total_air ~1.0-1.2 s of small hops.
+  Drive-to-700 m reached in ALL FOUR environments. Long drive
+  (khartoum): 1022 m @30 s, 1699 m @50 s, 2100 m reached and
+  screenshotted on the challenge climb; the full-gas autotest
+  driver then wheelied over the 2000 m can, missed it, and ran
+  dry at 2162 m on the 42 deg face (fuel=0%, parked nose-up) —
+  fuel untouched per his order, feathering is the intended play;
+  he judges fuel. Screenshots: start flat + coin line, crest arc
+  hop at 483 m, challenge climb at 2101 m, ground always visible,
+  no camera zoom-out. No script errors.
+- Kept: fuel drain + can grid (build-30), per-env obstacles +
+  mud physics + rock sound, very light flip (1.1), lean, droop
+  clamp, wheels in arches, speed/launch by size, engine rev per
+  press, menu/UI, Arabic PNGs, names/prices, v1.6/code 6.
+- Text files changed: scripts/audio_manager.gd,
+  scripts/terrain_generator.gd, scripts/collectibles.gd,
+  tools/gen_vehicle_sounds.py, 16 new audio/*_idle.wav.import +
+  audio/*_drive.wav.import, SUDANCAR_MERGE_REPORT.md. (Local Godot
+  import also touched existing .import files — do not push those.)
+- Binary files changed (browser upload): audio/lorry_idle.wav,
+  audio/lorry_drive.wav (his files, replaced), plus 16 new:
+  audio/bluevan_idle.wav, audio/bluevan_drive.wav,
+  audio/hilux_idle.wav, audio/hilux_drive.wav,
+  audio/hilux80_idle.wav, audio/hilux80_drive.wav,
+  audio/hilux82_idle.wav, audio/hilux82_drive.wav,
+  audio/hilux83_idle.wav, audio/hilux83_drive.wav,
+  audio/hilux84_idle.wav, audio/hilux84_drive.wav,
+  audio/hyundai_idle.wav, audio/hyundai_drive.wav,
+  audio/rosa_idle.wav, audio/rosa_drive.wav.
