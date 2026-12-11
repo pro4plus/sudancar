@@ -55,7 +55,8 @@ const WHEEL_MASS := 3.8
 const ENGINE_TORQUE := 676585
 const BRAKE_TORQUE := 123577.0 # both wheels, against rotation
 const AIR_CONTROL_TORQUE := 116000.0 # chassis torque while airborne (mass-scaled from the 81's 120k)
-const MAX_SPEED_PX := 960.0
+const MAX_SPEED_PX := 960.0 # build-31: top speed by size
+const LAUNCH_MULT := 1.12 # build-31: launch strength by size (1.0 = neutral)
 const SUSP_STIFFNESS := 2350.0
 const SUSP_DAMP_C := 105.0
 const SUSP_TRAVEL := 45.0 # FIXES4 (2026-12-06): was 70 — the long droop let the wheels track the ground down the far side of a crest, so the car never left the ground (street max_air 0.01-0.03 s). At 45 px the wheels run out of travel sooner and the car leaves as one unit; still > the 25 px pothole droop and > the 24 px max landing compression measured on the test track, so potholes and landings are unaffected. Max spring yank on the chassis also drops from k*70 to k*45.

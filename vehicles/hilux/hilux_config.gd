@@ -44,7 +44,8 @@ const AIR_CONTROL_TORQUE := 120000.0 # chassis torque while airborne.
 # nose-down on the 10 deg landing DOWNSLOPE (which is built to take a
 # nose-down landing, HCR-style). A tap still visibly adjusts the
 # attitude. Scaled by mass on the vans, so all three rotate alike.
-const MAX_SPEED_PX := 980.0
+const MAX_SPEED_PX := 980.0 # build-31: top speed by size
+const LAUNCH_MULT := 1.1 # build-31: launch strength by size (1.0 = neutral)
 const SUSP_STIFFNESS := 2450.0
 const SUSP_DAMP_C := 110.0
 const SUSP_TRAVEL := 45.0 # FIXES4 (2026-12-06): was 70 — the long droop let the wheels track the ground down the far side of a crest, so the car never left the ground (street max_air 0.01-0.03 s). At 45 px the wheels run out of travel sooner and the car leaves as one unit; still > the 25 px pothole droop and > the 24 px max landing compression measured on the test track, so potholes and landings are unaffected. Max spring yank on the chassis also drops from k*70 to k*45. (FIXES5 re-tested 70 on the v2 ramp: identical street air 0.17 s, so 45 stands.)

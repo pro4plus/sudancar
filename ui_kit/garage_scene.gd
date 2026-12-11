@@ -209,7 +209,11 @@ func _redraw() -> void:
 	for c in _stats.get_children():
 		c.get_parent().remove_child(c)
 		c.queue_free()
-	for row in [["السرعة", _norm(cfg.MAX_SPEED_PX, 850.0)], ["القوة", _norm(cfg.ENGINE_TORQUE, 750000.0)], ["الثبات", _norm(cfg.CHASSIS_MASS, 28.0)]]:
+	# Build-31: bars tell the size story — speed from top speed
+	# (renormalised /1100 so the fast cars no longer all saturate),
+	# power from launch force per mass (torque x LAUNCH_MULT / mass:
+	# small cars jump, the lorry is lazy), stability from mass.
+	for row in [["السرعة", _norm(cfg.MAX_SPEED_PX, 1100.0)], ["القوة", _norm(cfg.ENGINE_TORQUE * cfg.LAUNCH_MULT / cfg.CHASSIS_MASS, 60000.0)], ["الثبات", _norm(cfg.CHASSIS_MASS, 28.0)]]:
 		var h := HBoxContainer.new()
 		h.add_theme_constant_override("separation", 12)
 		var l := MUI.label(row[0], 20, MUI.WHITE, 4)

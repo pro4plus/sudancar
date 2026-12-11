@@ -47,7 +47,8 @@ const AIR_CONTROL_TORQUE := 150000.0 # chassis torque while airborne.
 # Stage 6 tuning: scaled from the Hilux's 150k by mass (20/16) so the
 # heavier van rotates at a similar rate (see hilux_config.gd) — the old
 # 300k (~120 deg/s) would flip the van on the new ~0.75 s gap jump.
-const MAX_SPEED_PX := 850.0
+const MAX_SPEED_PX := 880.0 # build-31: top speed by size
+const LAUNCH_MULT := 0.96 # build-31: launch strength by size (1.0 = neutral)
 const SUSP_STIFFNESS := 2750.0
 const SUSP_DAMP_C := 125.0
 const SUSP_TRAVEL := 45.0 # FIXES4 (2026-12-06): was 70 — the long droop let the wheels track the ground down the far side of a crest, so the car never left the ground (street max_air 0.01-0.03 s). At 45 px the wheels run out of travel sooner and the car leaves as one unit; still > the 25 px pothole droop and > the 24 px max landing compression measured on the test track, so potholes and landings are unaffected. Max spring yank on the chassis also drops from k*70 to k*45.

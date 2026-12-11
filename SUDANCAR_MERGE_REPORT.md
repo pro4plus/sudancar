@@ -1136,3 +1136,81 @@ each stage has its own terrain/obstacle/physics character.
   scripts/terrain_generator.gd, scripts/vehicle_controller.gd,
   scripts/dust_effects.gd, scripts/main.gd, environments/svg_bg.gd,
   SUDANCAR_MERGE_REPORT.md. Binary files changed: NONE.
+
+## Build-31 — lorry diesel sounds, much more winding hills, planted car, speed/launch by size (2026-12-11)
+
+His orders: lorry idle sound (تقسيمة) while standing + its moving
+sound, created in that character (he linked a TikTok — nothing was
+downloaded or copied; both loops are original synthesis); hills
+more and MUCH more winding («المرتفعات اكثر ومتعرجة اكثثثثر»);
+less flying, car more planted on the ground («قلل الطيران خلها
+اكثر ثابتة في الارض»); each vehicle's top speed and launch by its
+size («كل سيارة سرعتها حسب حجمها وبداية تحركها حسب حجمها»).
+No fuel/finish test (his standing instruction).
+
+- Lorry sounds (tools/gen_lorry_sounds.py, numpy, 22050 Hz mono):
+  audio/lorry_idle.wav = تقسيمة — 560 rpm old-diesel idle, uneven
+  4-cylinder firing (one weak cylinder, lumpy timing, slow idle
+  hunt), combustion thump + exhaust putt + metallic clatter per
+  firing over a rumble bed; audio/lorry_drive.wav = same diesel
+  under load at 920 rpm, stronger exhaust roar. Both 3.0 s,
+  seamless by construction (integer firings, circular kernel sum,
+  FFT-filtered noise beds; seam step << internal sample steps).
+  Idle peak 0.65 / RMS -13.9 dBFS, drive peak 0.72 / -12.5 dBFS
+  (old lorry loop was -13.7, so balance is unchanged). Wired ONLY
+  for the lorry in audio_manager: idle loop while standing/barely
+  moving, crossfade to the drive loop by engine load (throttle +
+  speed + per-press blip, so feathering still revs), drive pitch
+  follows rev but stays deep. Other vehicles keep their engine
+  sound. Switch verified in log («lorry sound -> drive load=0.51»).
+- Hills much more winding: HCR_SCALE 0.38/0.82 -> 0.38/1.04 (end
+  scale 1.42 vs 1.20) and the mid winding wave strengthened
+  (175@0.00185 -> 205@0.00210), crest curvature kept at build-30
+  level (58@0.00390, texture 10 -> 6) so winding comes from the
+  hill shape, not launching. Base-profile slopes (Python): 0-500 m
+  p90 18/p99 22 deg, 500-1500 m p90 28, 1500-3000 m p90 37/p99 46
+  (build-30: 16/21, 22, 30/40). A first cut with sharper crests
+  launched the autotest truck 2.26 s and was rebalanced.
+- More planted: ridges lowered again (height ~27-96 px, drop over
+  5.4x height, ~15 deg), ground pitch assist 0.45 -> 0.65, aero
+  downforce up to ~55% of gravity at top speed (65% of it kept
+  while airborne, so hops fall back to the road). No camera
+  zoom-out (still cancelled), flip stays very light (1.1).
+- Top speed + launch by size (MAX_SPEED_PX / new LAUNCH_MULT per
+  config; launch = torque + motor-ramp scaling plus a direct
+  low-speed drive force, all fading to neutral by 45% of top
+  speed; measured launch is grip/geometry-limited, so torque
+  scaling alone could not order it — أمجاد had the worst launch of
+  the nine. Launch force fades out in mud so it cannot stack on
+  the pit torque cut and bog the lorry):
+  أمجاد 1040 (~143 km/h) x1.55 | هايلوكس 2005 1080 (~149) x1.14 |
+  هايلوكس 83 990 (~137) x1.10 | هايلوكس 81 980 (~135) x1.10 |
+  هايلوكس 80 960 (~132) x1.12 | هايلوكس 82 940 (~130) x1.06 |
+  كريز 880 (~121) x0.96 | روزا 760 (~105) x0.80 |
+  لوري 700 (~97) x0.74. Garage bars now tell the same story
+  (speed /1100, power = launch force per mass /60000).
+- Validation (autotest 8 s full gas, Hilux 81): khartoum 233-235 m
+  / 46 coins / fuel 57%, max_air 0.72-0.80 s, max_air_rot 18-19
+  deg, flips=0; desert 222.6 m / 43 / 58%, max_air 0.80 s;
+  omdurman 211.8-212.7 m / 38-39 / 59%, max_air 0.72-0.80 s
+  (build-30 max_air was 0.96-0.98 s in all three). Launch check
+  (khartoum, speed at 1 s / 2 s): هايلوكس 81 65/103 km/h, أمجاد
+  58/84 (top 145 reached), كريز 56/90, روزا 55/96, لوري 47/83
+  (top ~97) — small quick, big lazy, كريز between. Drive-to
+  700 m reached: hilux khartoum/desert/omdurman, lorry khartoum,
+  lorry + rosa omdurman (lorry first bogged at 520 m in mud
+  before the launch-force mud fade; fixed and re-verified).
+  Screenshot: steep winding face at 1002 m, wheels planted,
+  ground in frame. No script errors; menu loads clean.
+- Kept: fuel drain + can grid (build-30), per-env obstacles
+  (desert rocks/sand, asphalt bumps, omdurman mud), rock sound,
+  mud physics, lean, droop clamp, wheels in arches, UI (except
+  garage bar formulas), Arabic PNGs, names/prices, v1.6/code 6.
+- Text files changed: scripts/audio_manager.gd,
+  scripts/terrain_generator.gd, scripts/vehicle_controller.gd,
+  scripts/garage.gd, ui_kit/garage_scene.gd, all nine
+  vehicles/*/*_config.gd, audio/lorry_idle.wav.import,
+  audio/lorry_drive.wav.import, tools/gen_lorry_sounds.py,
+  SUDANCAR_MERGE_REPORT.md.
+- Binary files changed (browser upload): audio/lorry_idle.wav,
+  audio/lorry_drive.wav.

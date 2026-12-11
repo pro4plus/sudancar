@@ -37,8 +37,8 @@ const HCR_MODE := true
 const HCR_FLAT_START_X := 600.0      # flat until here (~20 m)
 const HCR_FADE_IN_PX := 1800.0       # hills fade in over this length
 const HCR_DIFFICULTY_LEN_PX := 89400.0 # distance over which difficulty rises 0 -> 1 (to ~3000 m)
-const HCR_SCALE_START := 0.38        # build-30 (his order: hills/slopes steeper + more winding, very hard not impossible): 0.36 -> 0.38
-const HCR_SCALE_GAIN := 0.82         # build-30: 0.70 -> 0.82 (end scale 1.20)
+const HCR_SCALE_START := 0.38        # build-31 (his order: hills MORE and MUCH more winding «المرتفعات اكثر ومتعرجة اكثثثثر»): start kept at build-30 level so early crests do not launch (his «قلل الطيران»), gain carries the extra steepness
+const HCR_SCALE_GAIN := 1.04         # build-31: 0.82 -> 1.04 (end scale 1.42 vs build-30's 1.20)
 const HCR_BUMP_FIRST_X := 6000.0     # first small bump (~200 m)
 const HCR_BUMP_SPACING := 1250.0     # one slot per ~42 m, ~55% of slots hold a bump
 # 2026-12-10 harder pass (his: «السيارات تتخطى العقبات والمرتفعات بسهولة»):
@@ -227,13 +227,25 @@ const BIG_BACK_LEN := 600.0 # 2026-12-10 build-25: rise-back lengthened 550 -> 6
 # (300 -> 285, 15 -> 10) and ridges softened below, so crest
 # launches stay small hops (his «خفف الطيران») — measured autotest
 # max_air 1.03 s vs 1.00 s build-29 values, total_air down.
+# Build-31 (his «المرتفعات اكثر ومتعرجة اكثثثثر» + «قلل الطيران
+# خلها اكثر ثابتة في الارض»): scale 0.38/1.04 (end 1.42) and the
+# mid-frequency winding wave strengthened (175@0.00185 ->
+# 205@0.00210: more frequent direction changes, steeper faces),
+# while crest curvature stays at build-30 level (58@0.00390,
+# texture 10 -> 6) and ridges are lowered below — winding comes
+# from the hill shape, not from launching. A first cut (0.44/0.96
+# + sharper crests) launched the autotest truck for 2.26 s; this
+# rebalance keeps early crests launch-safe and puts the extra
+# steepness late. Base-profile slopes (Python, same formula):
+# 0-500 m p90 18 / p99 22 deg, 500-1500 m p90 28, 1500-3000 m
+# p90 37 / p99 46 (build-30: 16/21, 22, 30/40).
 static func _hcr_base_y(x: float) -> float:
 	var d: float = clampf((x - HCR_FLAT_START_X) / HCR_DIFFICULTY_LEN_PX, 0.0, 1.0)
 	var scale: float = HCR_SCALE_START + HCR_SCALE_GAIN * pow(d, 0.85)
 	var y: float = 285.0 * sin(x * 0.00085 + 1.1) \
-		+ 175.0 * sin(x * 0.00185 + 2.3) \
-		+ 64.0 * sin(x * 0.00390 + 0.4) \
-		+ 10.0 * sin(x * 0.00900 + 1.7)
+		+ 205.0 * sin(x * 0.00210 + 2.3) \
+		+ 58.0 * sin(x * 0.00390 + 0.4) \
+		+ 6.0 * sin(x * 0.00900 + 1.7)
 	y *= scale
 	y *= smoothstep(0.0, 1.0, (x - HCR_FLAT_START_X) / HCR_FADE_IN_PX)
 	return y
@@ -386,6 +398,10 @@ static func _hcr_bump_at(x: float) -> float:
 # while the hills themselves get steeper: height 38-144 px, rise over
 # 4.2x height, drop over 4.6x height (max slope ~18 deg), so a ridge
 # crest gives a small hop, not a launch. Window <= ~1500 px.
+# Build-31 (his «قلل الطيران خلها اكثر ثابتة في الارض»): lower
+# still — height ~27-96 px, rise over 4.8x, drop over 5.4x height
+# (max slope ~15 deg). The winding challenge now comes from the
+# base hills; ridges are gentle mesas the truck rolls over planted.
 static func _hcr_ridge_at(x: float) -> float:
 	if x < HCR_RIDGE_FIRST_X - 300.0:
 		return 0.0
@@ -397,10 +413,10 @@ static func _hcr_ridge_at(x: float) -> float:
 		var c: float = HCR_RIDGE_FIRST_X + float(k) * HCR_RIDGE_SPACING \
 			+ (_feat_hash(k * 13 + 8) - 0.5) * 500.0
 		var d: float = clampf((c - HCR_FLAT_START_X) / HCR_DIFFICULTY_LEN_PX, 0.0, 1.0)
-		var hgt: float = (70.0 + 80.0 * _feat_hash(k * 37 + 2)) * (0.55 + 0.38 * d)
-		var l1: float = hgt * 4.2
+		var hgt: float = (52.0 + 62.0 * _feat_hash(k * 37 + 2)) * (0.50 + 0.34 * d)
+		var l1: float = hgt * 4.8
 		var plat: float = 150.0 + 250.0 * _feat_hash(k * 11 + 4)
-		var l2: float = hgt * 4.6
+		var l2: float = hgt * 5.4
 		result += hgt * (smoothstep(0.0, 1.0, (x - c) / l1) \
 			- smoothstep(0.0, 1.0, (x - (c + l1 + plat)) / l2))
 	return -result

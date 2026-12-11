@@ -696,9 +696,11 @@ func _build_row(track: String, compact: bool = false) -> PanelContainer:
 static func _stat_frac(cfg, stat: String) -> float:
 	match stat:
 		"speed":
-			return clampf(float(cfg.MAX_SPEED_PX) / 800.0, 0.0, 1.0)
+			return clampf(float(cfg.MAX_SPEED_PX) / 1100.0, 0.0, 1.0)
 		"torque":
-			return clampf(float(cfg.ENGINE_TORQUE) / 750000.0, 0.0, 1.0)
+			# Build-31: launch force per mass (see garage_scene.gd).
+			return clampf(float(cfg.ENGINE_TORQUE) * float(cfg.LAUNCH_MULT) \
+				/ float(cfg.CHASSIS_MASS) / 60000.0, 0.0, 1.0)
 		"stability":
 			return clampf(float(cfg.CHASSIS_MASS) / 28.0, 0.0, 1.0)
 	return 0.5

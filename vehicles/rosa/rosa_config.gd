@@ -57,7 +57,8 @@ const WHEEL_MASS := 5.0
 const ENGINE_TORQUE := 927834
 const BRAKE_TORQUE := 136279.0 # both wheels, against rotation
 const AIR_CONTROL_TORQUE := 170000.0 # Stage 5B: 250k was tried and the bus BACKFLIPPED (109 deg, flip at 5319 px) — with gas held through the whole test-track flight, 250k over-rotates it nose-up. 170k is correct; the earlier 54 deg nose-down was from the slow launch, not weak air control, and the 380k torque fix addresses the launch speed.
-const MAX_SPEED_PX := 790.0
+const MAX_SPEED_PX := 760.0 # build-31: top speed by size
+const LAUNCH_MULT := 0.80 # build-31: launch strength by size (1.0 = neutral)
 const SUSP_STIFFNESS := 3100.0
 const SUSP_DAMP_C := 140.0
 const SUSP_TRAVEL := 45.0 # FIXES4 (2026-12-06): was 70 — the long droop let the wheels track the ground down the far side of a crest, so the car never left the ground (street max_air 0.01-0.03 s). At 45 px the wheels run out of travel sooner and the car leaves as one unit; still > the 25 px pothole droop and > the 24 px max landing compression measured on the test track, so potholes and landings are unaffected. Max spring yank on the chassis also drops from k*70 to k*45.

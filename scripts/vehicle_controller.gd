@@ -70,7 +70,7 @@ const T_BAUMGARTE := 0.2
 # 3.6 -> 1.1, so the pedals only gently tilt the car in the air
 # (nose-up on gas, nose-down on brake) and cannot easily flip it.
 const HCR_AIR_SPIN := 1.1
-const HCR_GROUND_ASSIST := 0.45      # fraction of the old slope-following torque (1.0 = old behaviour)
+const HCR_GROUND_ASSIST := 0.65      # build-31 (his «اكثر ثابتة في الارض»): 0.45 -> 0.65, body follows the slope more firmly, less crest bounce (1.0 = old behaviour)
 const HCR_TORQUE_MULT := 0.90        # engine torque in HCR mode (1.0 = old) — harder climbs: the truck needs momentum
 const HCR_REACTION := 0.16           # engine-torque reaction on the chassis on the ground (old: 0.08)
 const AIR_SPIN_CAP_DECEL := 24.0 # rad/s^2; ease excess spin instead of snapping angular velocity
@@ -410,15 +410,51 @@ func _physics_process(dt: float) -> void:
 		torque_px *= HCR_TORQUE_MULT
 	var brake_px: float = T_BRAKE_TORQUE * (cfg.BRAKE_TORQUE / REF_BRAKE_TORQUE) * px2 / td2
 	var coast_px: float = T_COAST_TORQUE * px2 / td2
+	# Build-31 (his «كل سيارة سرعتها حسب حجمها وبداية تحركها حسب
+	# حجمها»): launch strength by size. cfg.LAUNCH_MULT scales the
+	# drive torque and the motor ramp at low speed (small/light =
+	# quick off the line, big/heavy = lazy), fading to neutral by
+	# 45% of top speed so cruising/climbing torque is unchanged.
+	# Reverse stays neutral (mud escape depends on it).
+	var speed_frac_top: float = clampf(absf(chassis.linear_velocity.x) \
+		/ maxf(top_ms * _pxm, 1.0), 0.0, 1.0)
+	var launch_k: float = lerpf(cfg.LAUNCH_MULT, 1.0,
+		clampf(speed_frac_top / 0.45, 0.0, 1.0))
 
 	var airborne: bool = _is_airborne()
+	# Build-31 (his «قلل الطيران خلها اكثر ثابتة في الارض»): aero
+	# downforce — up to ~55% of gravity at top speed, nothing at a
+	# crawl, so launches/climbs are untouched but crests and ridge
+	# drops keep the tyres planted instead of floating. It keeps
+	# acting at 65% while airborne (aero load does not vanish when
+	# the wheels leave the road), so a hop falls back to the road
+	# quickly instead of sailing — measured max_air 1.26 s -> target
+	# under build-30's 0.97 s with steeper hills than build-30.
+	var g_px: float = T_GRAVITY * _pxm / td2
+	var aero_k: float = 1.0 if not airborne else 0.65
+	chassis.apply_central_force(Vector2(0.0,
+		0.55 * aero_k * g_px * speed_frac_top * speed_frac_top * chassis.mass))
+	# Build-31 launch-by-size, part 2: measured launch is grip/
+	# geometry-limited (أمجاد's very low COM gives it the WORST
+	# launch of the nine despite the strongest torque scaling), so
+	# torque/ramp scaling alone cannot order it. This direct
+	# low-speed drive force can: (launch_k - 1) * ~350 px/s^2 of
+	# extra accel for small/light, the same as drag for big/heavy,
+	# grounded + gas only, fading out with launch_k by 45% of top
+	# speed. Reverse and cruising are untouched. It also fades out
+	# in mud (mud_strength from last frame): the pit's own torque
+	# cut governs there, and stacking launch drag on it bogged the
+	# lorry in omdurman (drive-to 700 stuck at 520 m).
+	if want_gas and not airborne:
+		chassis.apply_central_force(chassis.global_transform.x.normalized() \
+			* (launch_k - 1.0) * 500.0 * chassis.mass * (1.0 - mud_strength))
 	reverse = false
 	var target := 0.0
 	var tr := 0.0 # rear motor max torque
 	var tf := 0.0 # front motor max torque
 	if want_gas:
 		target = top_w
-		tr = torque_px
+		tr = torque_px * launch_k # build-31 launch-by-size (fades with speed)
 	elif want_brake:
 		if not airborne and vx_ms < T_REVERSE_BELOW_MS:
 			reverse = true
@@ -441,7 +477,13 @@ func _physics_process(dt: float) -> void:
 		tr = 0.0 if _is_airborne() else coast_px
 
 	if want_gas:
-		_mot += clampf(target - _mot, -T_ACCEL / td2 * dt, T_ACCEL / td2 * dt)
+		# Build-31: motor spin-up ramp scales with launch_k^2 (the
+		# ramp, not the torque cap, is what limits the first second —
+		# measured: torque-only scaling barely moved أمجاد's launch),
+		# so small cars jump off the line and the lorry rolls away
+		# slowly.
+		var ramp: float = T_ACCEL * launch_k * launch_k / td2 * dt
+		_mot += clampf(target - _mot, -ramp, ramp)
 	else:
 		_mot = target
 	# Hill Climb wheelie (2026-12-09, his video + corrections):

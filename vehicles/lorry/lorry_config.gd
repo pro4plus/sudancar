@@ -73,7 +73,8 @@ const AIR_CONTROL_TORQUE := 190000.0 # chassis torque while airborne.
 # Scaled from the Hilux's 150k by mass (28/16 = 1.75 -> 262k would match
 # the Hilux's rotation rate); 190k is deliberately lower so the long,
 # heavy lorry rotates more slowly in the air and is harder to flip.
-const MAX_SPEED_PX := 730.0
+const MAX_SPEED_PX := 700.0 # build-31: top speed by size
+const LAUNCH_MULT := 0.74 # build-31: launch strength by size (1.0 = neutral)
 const SUSP_STIFFNESS := 3400.0
 const SUSP_DAMP_C := 150.0
 # planted on the jump ramp; explicit-force limit is c<240 for a 6 kg wheel,
